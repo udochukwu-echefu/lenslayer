@@ -3,7 +3,8 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import type { Session } from "next-auth";
 import { beforeEach, expect, it, vi } from "vitest";
 import { Providers } from "./providers";
-import { useWorkspace } from "./workspace-provider";
+import { api } from "@/lib/api";
+import { useCreateWorkspace, useWorkspace } from "./workspace-provider";
 import type { WorkspaceBootstrap } from "@/lib/workspace-bootstrap";
 
 const state = vi.hoisted(() => ({ session: { user: { id: "account-a" }, expires: "2099-01-01" } as Session | null, status: "authenticated", replace: vi.fn() }));
@@ -94,4 +95,20 @@ it("expires a persistent private cache at its original session deadline without 
     expect(screen.queryByText(/Account A/)).not.toBeInTheDocument();
     expect(state.replace).toHaveBeenCalledWith("/auth/session-expired?callbackUrl=%2Ftasks");
   } finally { vi.useRealTimers(); }
+});
+
+it("refreshes workspaces after creation even when browser storage is blocked", async () => {
+  const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+  vi.mocked(api.createOrganization).mockResolvedValueOnce(bootstrap.organizations[0]);
+  function Create() {
+    const create = useCreateWorkspace();
+    return <button onClick={() => create.mutate({ name: "Test", slug: "test" })}>{create.status}</button>;
+  }
+  try {
+    vi.mocked(api.organizations).mockClear();
+    render(<Providers session={state.session} bootstrap={bootstrap}><Create /></Providers>);
+    act(() => screen.getByRole("button").click());
+    await screen.findByText("success");
+    expect(api.organizations).toHaveBeenCalledWith(false);
+  } finally { storage.mockRestore(); }
 });

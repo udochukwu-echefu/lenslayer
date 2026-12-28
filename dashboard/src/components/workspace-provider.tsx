@@ -27,6 +27,11 @@ const subscribeHydration = () => () => {};
 const browserSnapshot = () => true;
 const serverSnapshot = () => false;
 
+function rememberOrganization(id: string) {
+  try { window.localStorage.setItem(storageKey, id); }
+  catch { /* Storage is optional. Keep the active in-memory selection. */ }
+}
+
 function rememberedOrganization() {
   try { return typeof window === "undefined" ? null : window.localStorage.getItem(storageKey); }
   catch { return null; }
@@ -69,7 +74,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     user: canLoadWorkspace ? userQuery.data ?? null : null,
     isLoading: !selectionReady || sessionStatus === "loading" || organizationsQuery.isLoading || userQuery.isLoading,
     error: (organizationsQuery.error ?? userQuery.error) as Error | null,
-    selectOrganization: (id) => { if (!organizationsQuery.data?.some((item) => item.id === id)) return; setActiveId(id); try { window.localStorage.setItem(storageKey, id); } catch { /* in-memory selection still works */ } },
+    selectOrganization: (id) => { if (!organizationsQuery.data?.some((item) => item.id === id)) return; setActiveId(id); rememberOrganization(id); },
   }), [activeOrganization, activeRole, canLoadWorkspace, organizationsQuery.data, organizationsQuery.error, organizationsQuery.isLoading, selectionReady, sessionStatus, userQuery.data, userQuery.error, userQuery.isLoading]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
@@ -86,7 +91,7 @@ export function useCreateWorkspace() {
   return useMutation({
     mutationFn: api.createOrganization,
     onSuccess: async (organization) => {
-      window.localStorage.setItem(storageKey, organization.id);
+      rememberOrganization(organization.id);
       await queryClient.invalidateQueries({ queryKey: ["organizations"] });
     },
   });

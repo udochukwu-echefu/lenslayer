@@ -18,14 +18,14 @@ def sample(url, count, allow_existing_production_health=False):
     parsed = urlsplit(url)
     local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
     production_health = url == "https://lenslayer-api-th7nw37zha-ew.a.run.app/health/live"
-    if (parsed.username or parsed.password or parsed.query or parsed.fragment
+    if (parsed.scheme not in {"http", "https"} or parsed.username or parsed.password or parsed.query or parsed.fragment
             or not 1 <= count <= 5
             or (not local and not (allow_existing_production_health and production_health))):
         raise ValueError("Only bounded local samples or explicit existing production health are supported")
     output = []
     for index in range(count):
         reply = subprocess.run([
-            "curl", "--silent", "--show-error", "--max-time", "30", "--connect-timeout", "10",
+            "curl", "--disable", "--globoff", "--silent", "--show-error", "--max-time", "30", "--connect-timeout", "10",
             "--output", "/dev/null", "--write-out", "%{json}", url,
         ], capture_output=True, text=True, timeout=35)
         # Never persist curl diagnostics: unexpected URLs/headers may be sensitive.

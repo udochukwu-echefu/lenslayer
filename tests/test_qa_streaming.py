@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, event, func, select
+from sqlalchemy import delete, event, select
 
 from backend.app.api import qa_stream, review, governance
 from backend.app.config import Settings

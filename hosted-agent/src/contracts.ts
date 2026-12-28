@@ -36,6 +36,7 @@ export const checkpointSchema = z.strictObject({
   version: z.literal(1), binding: z.string().regex(/^[a-f0-9]{64}$/),
   runId: id.optional(), evidenceId: id.optional(), actionId: id.optional(),
   evidenceStarted: z.boolean().default(false), modelCalls: z.number().int().min(0).max(3).default(0),
+  missing: planSchema.shape.missing.optional(),
   planningExpiresAt: z.number().optional(),
   proposalReady: z.boolean().default(false),
   phase: z.enum(["new", "awaiting_input", "planning", "awaiting_approval", "queued", "succeeded", "failed", "cancelled", "stopped"]).default("new"),

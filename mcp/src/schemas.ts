@@ -3,7 +3,6 @@ import { z } from "zod";
 export const id = z.string().trim().min(1).max(64);
 const key = z.string().trim().min(1).max(128);
 export const instant = z.iso.datetime({ offset: true });
-export const tool = z.enum(["documents.retrieve", "workspace.tasks.create", "google_calendar.events.create"]);
 export const success = z.strictObject({ type: z.literal("workspace_task_created"), contract_id: id, assigned_to_user_id: id, due_at: instant });
 export const runInput = z.strictObject({
   idempotency_key: key, goal: z.string().trim().min(1).max(4000),

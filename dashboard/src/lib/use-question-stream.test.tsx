@@ -37,6 +37,9 @@ it("clears visible content and aborts an old workspace when scope changes", asyn
   act(() => calls[0].emit({ type: "answer", delta: "Old scope", request_id: "r", seq: 1 }));
   rerender({ path: "/organizations/two/portfolio/questions" });
   expect(calls[0].signal.aborted).toBe(true); expect(result.current.partial).toBeUndefined();
+  rerender({ path: "/organizations/one/portfolio/questions" });
+  expect(result.current.isPending).toBe(false);
+  expect(result.current.partial).toBeUndefined();
   await act(async () => calls[0].finish(final));
   expect(result.current.data).toBeUndefined();
 });

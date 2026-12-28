@@ -49,7 +49,9 @@ test("context response guards reject receipt/search confusion, wrong scope, malf
   const search = { context_ids: ["context-1"], query: "onboarding" };
   await assert.rejects(client.searchContext(search), /Unrecognized context\/graph response/);
   data = [hit]; await assert.rejects(client.retrieveContextEvidence("run", search));
-  for (const entry of [{ ...hit, context_id: "outside" }, { ...hit, start_offset: -1 }, { ...hit, end_offset: "30" }, { ...hit, source_sha256: "bad" }, { ...hit, excerpt: "x".repeat(4001) }]) { data = [entry]; await assert.rejects(client.searchContext(search)); }
+  data = [{ ...hit, excerpt: "📜", end_offset: 1 }];
+  assert.deepEqual(await client.searchContext(search), data);
+  for (const entry of [{ ...hit, excerpt: "", end_offset: 0 }, { ...hit, end_offset: 1 }, { ...hit, context_id: "outside" }, { ...hit, start_offset: -1 }, { ...hit, end_offset: "30" }, { ...hit, source_sha256: "bad" }, { ...hit, excerpt: "x".repeat(4001) }]) { data = [entry]; await assert.rejects(client.searchContext(search)); }
   for (const graph of [{ ...graphReadback, run_id: "other" }, { ...graphReadback, nodes: [{ ...graphReadback.nodes[0], status: "running" }] }, { ...graphReadback, nodes: [{ ...graphReadback.nodes[0], not_before_at: null }] }]) { data = graph; await assert.rejects(client.graph("graph-run")); }
 });
 

@@ -2,7 +2,6 @@
 export {
   ApiError,
   resolveAuthenticatedSession,
-  resolvePlatformApiPrefix,
 } from "./api/client";
 export { isDemoWorkspace, isPublicAccessEnabled } from "./workspace-mode";
 

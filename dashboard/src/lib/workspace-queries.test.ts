@@ -32,11 +32,13 @@ it("uses bounded additive routes, explicit filters and abort signals, never bear
 it("keeps demo query results synthetic and paginated without private network fallback", async () => {
   const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
   const { api } = await import("./api");
-  const all = await api.contracts("public-workspace");
+  const all = [...demoContracts].sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   const first = await api.queryContracts("public-workspace", { limit: 2, sort: "title", descending: false });
   const next = await api.queryContracts("public-workspace", { limit: 2, offset: 2, sort: "title", descending: false });
-  expect(first.total).toBe(all.length); expect(first.items).toHaveLength(2);
-  expect(next.items.some((item) => first.items.some((other) => other.id === item.id))).toBe(false);
+  expect(first.total).toBe(all.length);
+  expect(first.items).toEqual(all.slice(0, 2));
+  expect(next.items.length).toBeGreaterThan(0);
+  expect(next.items).toEqual(all.slice(2, 4));
   const search = await api.searchWorkspace("public-workspace", "Loopback");
   expect(search.items.length).toBeGreaterThan(0);
   expect(search.items[0]).not.toHaveProperty("excerpt");

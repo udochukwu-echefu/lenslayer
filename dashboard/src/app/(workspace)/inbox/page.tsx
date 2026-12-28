@@ -8,7 +8,7 @@ import { TaskList } from "@/components/task-list";
 import { TableCard } from "@/components/ui/table-card";
 import { QueryPagination } from "@/components/ui/query-pagination";
 import { useWorkspace } from "@/components/workspace-provider";
-import { overviewWindow, useContractPage, useTaskPage, useWorkspaceOverview } from "@/lib/workspace-query-hooks";
+import { useContractPage, useTaskPage, useWorkspaceOverview } from "@/lib/workspace-query-hooks";
 
 type InboxScope = "all" | "overdue" | "due_soon" | "decisions" | "processing" | "blocked";
 
@@ -23,11 +23,11 @@ function TaskQueue({ organizationId, overdue, dayStart, weekEnd, count }: { orga
 }
 
 export default function InboxPage() {
-  const [window] = useState(() => overviewWindow());
   const [scope, setScope] = useState<InboxScope>("all");
   const { activeOrganization } = useWorkspace();
   const organizationId = activeOrganization?.id ?? "";
   const overview = useWorkspaceOverview(organizationId);
+  const { window } = overview;
   const counts = overview.data?.counts;
   const overdue = counts?.overdue_tasks ?? 0, dueSoon = counts?.due_soon_tasks ?? 0;
   const ready = counts?.ready ?? 0, moving = counts?.processing ?? 0, blocked = counts?.failed ?? 0;

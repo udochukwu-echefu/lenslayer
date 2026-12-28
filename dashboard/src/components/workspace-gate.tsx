@@ -20,7 +20,6 @@ function uniqueSlug(base: string) {
 }
 
 export function unauthenticatedDestination(pathname: string) {
-  if (pathname === "/") return "/sample";
   return `/signin?callbackUrl=${encodeURIComponent(pathname)}`;
 }
 

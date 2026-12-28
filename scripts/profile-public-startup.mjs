@@ -6,8 +6,9 @@ import { createHash } from "node:crypto";
 
 const [target, directory, revision] = process.argv.slice(2);
 const url = new URL(target);
-if (!["127.0.0.1", "localhost"].includes(url.hostname) || url.pathname !== "/sample" || url.search) {
-  throw new Error("Only a loopback /sample URL without query parameters is permitted.");
+if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash ||
+    !["127.0.0.1", "localhost"].includes(url.hostname) || url.pathname !== "/sample" || url.search) {
+  throw new Error("Provide an HTTP(S) loopback /sample URL without credentials, query or fragment.");
 }
 if (!directory || !revision) throw new Error("Usage: node scripts/profile-public-startup.mjs http://127.0.0.1:3214/sample OUTPUT SOURCE_SHA");
 mkdirSync(directory, { recursive: true });

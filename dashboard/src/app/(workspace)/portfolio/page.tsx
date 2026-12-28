@@ -8,11 +8,16 @@ import { ContractList } from "@/components/contract-list";
 import { PageError, PageLoading } from "@/components/page-states";
 import { TableCard } from "@/components/ui/table-card";
 import { useWorkspace } from "@/components/workspace-provider";
-import { api } from "@/lib/api";
+import type { PortfolioAnswer } from "@/lib/types";
 import { useContractPage, useDebouncedValue, useWorkspaceOverview } from "@/lib/workspace-query-hooks";
 import { useQuestionStream } from "@/lib/use-question-stream";
 
 export default function PortfolioPage() {
+  const { activeOrganization } = useWorkspace();
+  return <WorkspacePortfolio key={activeOrganization?.id} />;
+}
+
+function WorkspacePortfolio() {
   const { activeOrganization, isDemo } = useWorkspace();
   const organizationId = activeOrganization?.id ?? "";
   const [search, setSearch] = useState("");
@@ -21,7 +26,7 @@ export default function PortfolioPage() {
   const q = useDebouncedValue(search.trim());
   const contractsQuery = useContractPage(organizationId, { q, status: sourceFilter === "all" ? undefined : sourceFilter });
   const overview = useWorkspaceOverview(organizationId);
-  const questionMutation = useQuestionStream<Awaited<ReturnType<typeof api.askPortfolio>>>(`/organizations/${organizationId}/portfolio/questions`, isDemo);
+  const questionMutation = useQuestionStream<PortfolioAnswer>(`/organizations/${organizationId}/portfolio/questions`, isDemo);
   const contracts = contractsQuery.data?.items ?? [];
   const hasContracts = Boolean(overview.data?.counts.contracts);
   const suggestions = ["Which agreements renew automatically?", "Where are liability caps missing or unclear?", "Which notice deadlines fall in the next 60 days?"];

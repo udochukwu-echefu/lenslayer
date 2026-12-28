@@ -10,12 +10,11 @@ import httpx
 from cryptography.fernet import Fernet
 from sqlalchemy import select
 
-from backend.app.agent_models import AgentAction, AgentRun, AgentRunEvent
+from backend.app.agent_models import AgentAction, AgentRun
 from backend.app.agent_runtime import claim_next_agent_action, expire_agent_runs
 from backend.app.calendar_connector import CALENDAR_SCOPE, GoogleCalendarHTTP
 from backend.app.connector_models import CalendarCredential
 from backend.app.models import IntegrationConnection, PlatformAuditEvent, utcnow
-from backend.app.service_domains.common import aware
 from tests import test_agent_infrastructure as fixtures
 
 
@@ -291,7 +290,7 @@ class CalendarWorkflowTests(unittest.TestCase):
     def test_refresh_expiry_scope_change_and_disconnect_block_queued_writes(self):
         from backend.app.calendar_connector import decrypt_credentials, encrypt_credentials
         connection, _, headers, run, _, payload = self.calendar_workflow()
-        action = self.propose_calendar(headers, run, payload)
+        self.propose_calendar(headers, run, payload)
         with self.database.session_factory() as session:
             row = session.get(CalendarCredential, connection["id"])
             tokens = decrypt_credentials(self.settings, row)
@@ -490,7 +489,6 @@ class CalendarWorkflowTests(unittest.TestCase):
     def test_pre_extension_run_and_approved_action_hashes_survive_replay_and_dispatch(self):
         """Seed actual legacy canonical dictionaries, not new-schema dumps."""
         from datetime import datetime, timezone
-        from backend.app.agent_models import AgentPrincipal
         from backend.app.service_domains.agents import canonical_json, digest
         agent, headers = self.agent(require_approval=True)
         old_request = self.run_payload()

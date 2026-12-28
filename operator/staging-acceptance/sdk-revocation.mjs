@@ -53,7 +53,9 @@ export async function observe(envelope, options, { fetchImpl = globalThis.fetch,
     let polls = 0;
     while (clock() < end) {
       signal?.throwIfAborted();
-      await sleep(Math.min(1000, Math.max(1, end - clock())), undefined, { signal });
+      const remaining = end - clock();
+      const pause = polls === 0 ? Math.min(1000, remaining / 2) : Math.min(1000, remaining);
+      await sleep(Math.max(1, pause), undefined, { signal });
       if (clock() >= end) break;
       polls++;
       try { await client.tools({ signal }); }

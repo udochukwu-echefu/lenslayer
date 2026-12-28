@@ -41,14 +41,7 @@ def parse_document(file_path):
                 from pdf2image import convert_from_path
 
                 images = convert_from_path(file_path, dpi=200)
-                ocr_documents = []
-                for index, image in enumerate(images, start=1):
-                    ocr_documents.append(
-                        Document(
-                            page_content=pytesseract.image_to_string(image),
-                            metadata={"page_label": index, "location": f"Page {index} (OCR)"},
-                        )
-                    )
+                ocr_documents = [Document(page_content=pytesseract.image_to_string(image)) for image in images]
                 if len("".join(doc.page_content for doc in ocr_documents).strip()) > 250:
                     documents = ocr_documents
                     ocr_used = True
@@ -78,7 +71,7 @@ def parse_document(file_path):
         file_type = "txt"
         ocr_used = False
 
-    if not full_text.strip():
+    if not any(doc.page_content.strip() for doc in documents):
         return "", [], _document_quality("", documents, file_type, ocr_used)
 
     splitter = RecursiveCharacterTextSplitter(chunk_size=900, chunk_overlap=140)

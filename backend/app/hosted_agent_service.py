@@ -76,8 +76,8 @@ class HostedAgentService:
         if request.planner_mode == "model" and not model_available(self.settings):
             raise HTTPException(503, "Hosted model mode is unavailable; use deterministic mode.")
         if request.planner_mode == "model":
-            selected = select_provider(self.settings.hosted_model_provider)
-            if (request.expected_model_provider, request.expected_model_id, request.expected_model_reasoning_effort) != (selected.name, selected.model, "high"):
+            provider = select_provider(self.settings.hosted_model_provider)
+            if (request.expected_model_provider, request.expected_model_id, request.expected_model_reasoning_effort) != (provider.name, provider.model, "high"):
                 raise HTTPException(409, "Model configuration changed since disclosure; refresh and confirm the exact provider.")
         if not utcnow() < request.deadline_at <= utcnow() + timedelta(days=7):
             raise HTTPException(422, "Hosted deadline must be future and within seven days.")
@@ -93,7 +93,6 @@ class HostedAgentService:
             idempotency_key=request.idempotency_key, request_json=serialized, request_sha256=digest(serialized),
             goal_type=request.goal_type, goal=request.goal, planner_mode=request.planner_mode, deadline_at=request.deadline_at)
         if request.planner_mode == "model":
-            provider = select_provider(self.settings.hosted_model_provider)
             task.model_provider, task.model_id, task.model_reasoning_effort = provider.name, provider.model, "high"
             task.model_selection_sha256 = selection_digest(task.request_sha256, provider.name, provider.model, "high")
         self.session.add(task)

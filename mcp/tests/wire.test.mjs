@@ -14,6 +14,16 @@ const input = { idempotency_key: "wire-run", goal: "Create an assigned follow-up
 const receipt = { id: "evidence", contract_id: "contract", version_id: "version", source_sha256: "a".repeat(64), excerpt: "Synthetic renewal notice clause", start_offset: 0, end_offset: 31, created_at: "2026-01-01T00:00:00Z" };
 const task = { idempotency_key: "wire-task", tool: "workspace.tasks.create", input: { contract_id: "contract", assigned_to_user_id: "assignee", due_at: input.success_condition.due_at, title: "Review renewal", evidence_id: receipt.id } };
 
+async function withClient(api, name, check) {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const server = serveStdio(() => createAgentServer(api, () => {}), { transport: b });
+  const client = new Client({ name, version: "1" }, { versionNegotiation: { mode: "auto" } });
+  try {
+    await client.connect(a);
+    await check(client);
+  } finally { await client.close(); await server.close(); }
+}
+
 test("official SDK client -> real stdio -> injected HTTP ledger: initialize, discovery, pending, verified result", async () => {
   let grant = tools, status = "running", action;
   const requests = [];
@@ -74,18 +84,14 @@ test("official SDK client -> real stdio -> injected HTTP ledger: initialize, dis
 test("modern July 2026 discovery/envelope handled by official SDK; credential-safe API errors", async () => {
   let revoked = false;
   const api = new LensLayerClient({ baseUrl: "https://api.example.test", token, maxRetries: 0, fetch: async () => revoked ? Response.json({ detail: `Bearer ${token}` }, { status: 401 }) : Response.json(tools) });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  const server = serveStdio(() => createAgentServer(api, () => {}), { transport: b });
-  const client = new Client({ name: "modern-client", version: "1" }, { versionNegotiation: { mode: "auto" } });
-  try {
-    await client.connect(a);
+  await withClient(api, "modern-client", async (client) => {
     assert.ok(client.getDiscoverResult());
     assert.ok((await client.listTools()).tools.length);
     revoked = true;
     await assert.rejects(client.listTools(), (error) => !String(error).includes(token));
     const failed = await client.callTool({ name: "runs.status", arguments: { run_id: "any" } });
     assert.equal(failed.isError, true); assert.ok(!JSON.stringify(failed).includes(token));
-  } finally { await client.close(); await server.close(); }
+  });
 });
 
 test("calendar-only discovery exposes only delegated workflow schemas and exact implemented routes", async () => {
@@ -95,11 +101,7 @@ test("calendar-only discovery exposes only delegated workflow schemas and exact 
     forwarded.push({ path: new URL(url).pathname, body: JSON.parse(init.body) });
     return Response.json({ id: "record", status: "unknown_outcome", result: { verified: false, dispatch_may_have_effect: true } });
   } });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  const server = serveStdio(() => createAgentServer(api, () => {}), { transport: b });
-  const client = new Client({ name: "calendar-test", version: "1" }, { versionNegotiation: { mode: "auto" } });
-  try {
-    await client.connect(a);
+  await withClient(api, "calendar-test", async (client) => {
     const tools = (await client.listTools()).tools;
     assert.ok(tools.some((t) => t.name === "calendar.events.propose"));
     assert.ok(!tools.some((t) => /workspace\.tasks|documents\.retrieve|evidence\.read|^runs.create$/.test(t.name)));
@@ -120,7 +122,7 @@ test("calendar-only discovery exposes only delegated workflow schemas and exact 
     assert.equal((await client.callTool({ name: "workflows.create", arguments: { ...workflow, success_condition: { type: "workspace_task_created", contract_id: "contract", assigned_to_user_id: "user", due_at: condition.start_at } } })).isError, true);
     assert.equal((await client.callTool({ name: "runs.request_input", arguments: { run_id: "run", request: { idempotency_key: "secret", reason: "Give credentials", responder: "agent", expires_at: condition.start_at, fields: [{ name: "api_token", type: "text", prompt: "Token?" }] } } })).isError, true);
     assert.equal(forwarded.length, before);
-  } finally { await client.close(); await server.close(); }
+  });
 });
 
 test("official client forwards typed input lifecycle and mixed conditions without approval authority", async () => {
@@ -136,11 +138,7 @@ test("official client forwards typed input lifecycle and mixed conditions withou
     if (path.endsWith("/supply")) { inputs[0].status = "supplied"; inputs[0].values = body.values; return Response.json(inputs[0]); }
     return Response.json({ id: "run", status: "running", success_condition: body.success_condition });
   } });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  const server = serveStdio(() => createAgentServer(api, () => {}), { transport: b });
-  const client = new Client({ name: "input-test", version: "1" }, { versionNegotiation: { mode: "auto" } });
-  try {
-    await client.connect(a);
+  await withClient(api, "input-test", async (client) => {
     const names = (await client.listTools()).tools.map((tool) => tool.name);
     assert.ok(!names.some((name) => /approve|reconcile|oauth|execute/.test(name)));
     const calendar = { type: "calendar_event_created", connection_id: "connection", calendar_id: "sandbox@example.test", summary: "Reminder", start_at: "2099-10-30T09:00:00Z", end_at: "2099-10-30T10:00:00Z" };
@@ -155,5 +153,5 @@ test("official client forwards typed input lifecycle and mixed conditions withou
     assert.equal((await client.callTool({ name: "runs.supply_input", arguments: { run_id: "run", request_id: "request", input: { values } } })).structuredContent.data.status, "supplied");
     assert.deepEqual(writes.at(-1), { path: "/api/v1/agent/runs/run/input-requests/request/supply", body: { values } });
     assert.deepEqual((await client.callTool({ name: "runs.inputs", arguments: { run_id: "run" } })).structuredContent.data[0].values, values);
-  } finally { await client.close(); await server.close(); }
+  });
 });

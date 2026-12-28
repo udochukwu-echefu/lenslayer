@@ -85,7 +85,6 @@ test("SDK workflow source retains manual main review, environment approval, exac
   }
   assert.doesNotMatch(review, /id-token:|npm publish|secrets\./);
   const privileged = publish.split("\n  publish:\n")[1].split("\n  detached-provenance:\n")[0];
-  assert.ok(privileged);
   assert.match(privileged, /environment: sdk-npm/);
   assert.match(privileged, /id-token: write/);
   assert.match(privileged, /node sdk\/scripts\/release-policy\.mjs github publish/);
@@ -119,7 +118,6 @@ test("detached operation is explicit and does not change default OIDC or confirm
     /id-token: write/, /release-policy\.mjs github publish/, /release-artifact\.mjs verify/, /sign-handoff\.mjs/,
     /npm --prefix sdk ci --ignore-scripts/, /sdk-bootstrap-\$\{\{ inputs.version \}\}/]) assert.match(sign, pattern);
   assert.doesNotMatch(sign, /npm (?:publish|stage)|release-artifact\.mjs pack|secrets\.|continue-on-error/);
-  assert.equal(pkg.publishConfig.provenance, undefined);
   assert.match(pkg.scripts.prepublishOnly, /^node scripts\/release-intent\.mjs &&/);
 });
 

@@ -154,8 +154,6 @@ async def response(request, organization_id, contract_id, user_id, question):
                     raise StreamFailure(StreamFailureCode.FINALIZATION_FAILED) from None
                 outcome = "complete"
                 yield frame("final", completed=True, provisional=False, result=result, timings=timing.values())
-        except asyncio.CancelledError:
-            raise
         except Exception as exc:
             code = (exc.code if isinstance(exc, StreamFailure) else
                     StreamFailureCode.TIMEOUT if isinstance(exc, TimeoutError) else

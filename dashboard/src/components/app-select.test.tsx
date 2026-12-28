@@ -4,7 +4,6 @@ import { expect, it, vi } from "vitest";
 import { useState } from "react";
 import "@/test/select-option";
 import { AppSelect } from "./app-select";
-import { NativeSelect } from "./native-select";
 
 const options = [{ value: "", label: "Select a member", disabled: true },
   { value: "owner", label: "Riley, owner" }, { value: "reviewer", label: "Morgan, reviewer" },
@@ -18,9 +17,9 @@ function choose(label: string) {
   fireEvent.click(screen.getByRole("option", { name: label }));
 }
 
-it("selects a named option once, submits its exact ID and uses the same menu for the legacy import alias", () => {
+it("selects a named option once, submits its exact ID", () => {
   const changed = vi.fn();
-  const { container } = render(<form>{field({ onValueChange: changed })}<NativeSelect ariaLabel="Legacy" options={[{ value: "yes", label: "Yes" }]} /></form>);
+  const { container } = render(<form>{field({ onValueChange: changed })}</form>);
   choose("Morgan, reviewer");
   expect(screen.getByRole("combobox", { name: "Assignee" })).toHaveTextContent("Morgan, reviewer");
   expect(changed).toHaveBeenCalledExactlyOnceWith("reviewer");
@@ -28,7 +27,6 @@ it("selects a named option once, submits its exact ID and uses the same menu for
   expect(new FormData(form).getAll("assignee_id")).toEqual(["reviewer"]);
   expect(container.querySelectorAll('input[type="hidden"][name="assignee_id"]')).toHaveLength(0);
   expect(container.querySelectorAll('select[name="assignee_id"]')).toHaveLength(1);
-  expect(screen.getByRole("combobox", { name: "Legacy" })).toHaveTextContent("Yes");
 });
 
 it("does not let an encoded empty placeholder satisfy required; invalid submission focuses the labelled trigger", () => {

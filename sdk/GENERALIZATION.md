@@ -1,9 +1,7 @@
 # Workspace context and bounded workflow graphs
 
-Implemented against the refreshed `coordination/generalization-interface.md` and
-its two schema snapshots. Backend/deployed acceptance is coordinator-owned. SDK
-0.1.0 is still **unpublished**; SDK-only MIT and the exact 18-file reviewed-artifact
-release path are unchanged. This guide is source documentation, not npm contents.
+See the [SDK README](README.md) for package installation and release status.
+This guide describes the workspace context and graph contracts.
 
 ## Source and delegation
 

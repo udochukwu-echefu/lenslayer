@@ -20,7 +20,7 @@ from .agent_wake import nudge_finished_hosted_tasks, nudge_hosted_action
 from .hosted_agent_runtime import claim_next_hosted_task, process_hosted_task
 from .database import Database
 from .document_intelligence import ReviewWorkflow, build_review_workflow
-from .email_delivery import ResendEmailSender, queue_email
+from .email_delivery import ResendEmailSender, enqueue_notification
 from .models import (
     Contract,
     ContractReview,
@@ -30,20 +30,18 @@ from .models import (
     IntegrationImport,
     LifecycleItem,
     Membership,
-    Notification,
     OrganizationSettings,
     PlatformAuditEvent,
     ProcessingJob,
-    User,
     WebhookDelivery,
     WebhookSubscription,
     utcnow,
     new_id,
 )
 from .object_storage import ObjectStore, build_object_store
-from .service_domains.common import json_dump, json_load
-from .webhook_delivery import send_webhook
-from .source_retention import (delete_pending_sources, purge_expired_sources,
+from .service_domains.common import json_dump
+from .webhook_delivery import enqueue_webhook_deliveries, send_webhook
+from .source_retention import (delete_pending_sources, purge_expired_sources as purge_expired_contracts,
                                serialize_sqlite_maintenance, source_expired)
 
 
@@ -65,41 +63,17 @@ def public_review_error(exc: Exception) -> str:
     return "The review could not be completed. Please retry or contact support."
 
 
-def enqueue_notification(
-    session,
-    settings: Settings,
-    *,
-    organization_id: str,
-    user_id: str,
-    contract_id: str | None,
-    kind: str,
-    title: str,
-    message: str,
-    action_url: str,
-) -> None:
-    session.add(
-        Notification(
-            organization_id=organization_id,
-            user_id=user_id,
-            contract_id=contract_id,
-            kind=kind,
-            title=title,
-            message=message,
-            action_url=action_url,
-        )
+def _expire_final_attempts(session, delivery, stale_before, max_attempts):
+    expired = and_(
+        delivery.status == "sending", delivery.updated_at < stale_before,
+        delivery.attempts >= max_attempts,
     )
-    user = session.get(User, user_id)
-    queue_email(
-        session,
-        settings,
-        organization_id=organization_id,
-        user_id=user_id,
-        recipient=user.email if user else "",
-        kind=kind,
-        subject=title,
-        message=message,
-        action_url=action_url,
-    )
+    # Even an empty UPDATE takes SQLite's writer lock. Finish recovery before
+    # the next claim so concurrent claimers can still compete on the attempt.
+    if session.execute(select(delivery.id).where(expired).limit(1)).first():
+        session.execute(update(delivery).where(expired).values(
+            status="failed", last_error="delivery_outcome_unknown"))
+        session.commit()
 
 
 def claim_next_email(database: Database, settings: Settings) -> str | None:
@@ -107,6 +81,7 @@ def claim_next_email(database: Database, settings: Settings) -> str | None:
         return None
     with database.session_factory() as session:
         stale_before = utcnow() - timedelta(seconds=settings.email_lease_seconds)
+        _expire_final_attempts(session, EmailDelivery, stale_before, settings.email_max_attempts)
         query = (
             select(EmailDelivery)
             .where(
@@ -124,6 +99,7 @@ def claim_next_email(database: Database, settings: Settings) -> str | None:
             query = query.with_for_update(skip_locked=True)
         delivery = session.scalar(query)
         if delivery is None:
+            session.commit()
             return None
         delivery.status = "sending"
         delivery.attempts += 1
@@ -154,31 +130,10 @@ def process_email(database: Database, settings: Settings, delivery_id: str) -> N
                 session.commit()
 
 
-def enqueue_webhook_deliveries(session, organization_id: str, event_type: str, contract_id: str | None, payload: dict) -> None:
-    subscriptions = session.scalars(
-        select(WebhookSubscription).where(
-            WebhookSubscription.organization_id == organization_id,
-            WebhookSubscription.status == "active",
-        )
-    ).all()
-    for subscription in subscriptions:
-        if event_type not in set(json_load(subscription.events_json, [])):
-            continue
-        session.add(
-            WebhookDelivery(
-                organization_id=organization_id,
-                subscription_id=subscription.id,
-                contract_id=contract_id,
-                event_type=event_type,
-                payload_json=json_dump({"event": event_type, "data": payload}),
-                status="pending",
-            )
-        )
-
-
 def claim_next_webhook(database: Database) -> tuple[str, int] | None:
     with database.session_factory() as session:
         retry_before = utcnow() - timedelta(seconds=WEBHOOK_RETRY_SECONDS)
+        _expire_final_attempts(session, WebhookDelivery, retry_before, WEBHOOK_MAX_ATTEMPTS)
         query = (select(WebhookDelivery).join(WebhookSubscription).where(
             WebhookSubscription.status == "active",
             WebhookDelivery.attempts < WEBHOOK_MAX_ATTEMPTS,
@@ -189,6 +144,7 @@ def claim_next_webhook(database: Database) -> tuple[str, int] | None:
             query = query.with_for_update(skip_locked=True, of=WebhookDelivery)
         delivery = session.scalar(query)
         if delivery is None:
+            session.commit()
             return None
         identifier, attempt = delivery.id, delivery.attempts + 1
         # The conditional increment also fences competing SQLite/nonlocking
@@ -268,10 +224,6 @@ def claim_next_job(database: Database, settings: Settings) -> str | None:
         job.started_at = utcnow()
         session.commit()
         return job.id
-
-
-def purge_expired_contracts(database: Database, object_store: ObjectStore) -> int:
-    return purge_expired_sources(database, object_store)
 
 
 def fail_contract_review(session, settings: Settings, contract: Contract, job_id: str,
@@ -462,7 +414,6 @@ def process_job(
 ) -> None:
     workflow = review_workflow or build_review_workflow()
     temp_path: str | None = None
-    storage_key = ""
     retain_document = True
     claimed_started_at = None
     try:
@@ -479,9 +430,8 @@ def process_job(
                 raise RuntimeError("The queued job references a missing contract or document.")
             if source_expired(contract) or asset.status != "available":
                 return
-            storage_key = asset.storage_key
             retain_document = contract.retain_document
-            data = object_store.get(storage_key)
+            data = object_store.get(asset.storage_key)
             suffix = Path(asset.original_name).suffix.lower()
 
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as handle:
@@ -631,14 +581,12 @@ def process_job(
                         import_record.updated_at = utcnow()
                 session.commit()
                 return
-            if job:
-                job.status = "failed"
-                job.progress_step = "Review failed"
-                job.error_code = exc.__class__.__name__
-                job.error_message = public_error
-                job.completed_at = utcnow()
-            if contract:
-                fail_contract_review(session, settings, contract, job_id, exc.__class__.__name__, public_error)
+            job.status = "failed"
+            job.progress_step = "Review failed"
+            job.error_code = exc.__class__.__name__
+            job.error_message = public_error
+            job.completed_at = utcnow()
+            fail_contract_review(session, settings, contract, job_id, exc.__class__.__name__, public_error)
             session.commit()
     finally:
         if temp_path and os.path.exists(temp_path):
@@ -666,7 +614,7 @@ def run_worker(
     worker_id = new_id()
     started = time.monotonic()
     stop_at = None if max_drain_seconds is None else started + max_drain_seconds
-    document_recovery_done = False
+    next_document_recovery = started
     try:
         while True:
             if max_drain_seconds is not None and time.monotonic() - started >= max_drain_seconds:
@@ -681,9 +629,9 @@ def run_worker(
                 session.commit()
             if not agents_only:
                 purge_expired_contracts(database, object_store)
-                if not document_recovery_done:
+                if next_document_recovery is not None and time.monotonic() >= next_document_recovery:
                     recover_exhausted_document_jobs(database, settings, stop_at=stop_at)
-                    document_recovery_done = True
+                    next_document_recovery = None if drain or once else time.monotonic() + 60
                 process_lifecycle_reminders(database, settings)
             expired_runs = 0 if documents_only else expire_agent_runs(database, settings, object_store, stop_at=stop_at)
             expired_context = 0

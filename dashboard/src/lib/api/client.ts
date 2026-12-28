@@ -2,11 +2,6 @@ import { getSession } from "next-auth/react";
 import type { Session } from "next-auth";
 import { PUBLIC_ACCESS_ENABLED } from "../workspace-mode";
 
-export function resolvePlatformApiPrefix(platformApiUrl?: string) {
-  const origin = platformApiUrl?.replace(/\/$/, "");
-  return origin ? `${origin}/api/v1` : "/api/platform/api/v1";
-}
-
 // Human API credentials stay server-side; private traffic always uses the BFF.
 export const API_PREFIX = "/api/platform/api/v1";
 let sessionRequest: ReturnType<typeof getSession> | null = null;

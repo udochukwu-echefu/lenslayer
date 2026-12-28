@@ -1,14 +1,13 @@
 // LOCAL SYNTHETIC ONLY. No production cookies, secrets, API or model calls.
 // Usage: node scripts/profile-startup-fixture.mjs WORKTREE OUTPUT SHA PUPPETEER_MODULE PORT
 import { createServer } from "node:http";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 
 const [worktree, output, revision, puppeteerModule, portText = "3215"] = process.argv.slice(2);
 if (!worktree || !output || !revision || !puppeteerModule) throw new Error("Missing fixture arguments");
@@ -45,7 +44,7 @@ const fixture = createServer(async (request, response) => {
 });
 await new Promise((r) => fixture.listen(0, "127.0.0.1", r));
 const fixturePort = fixture.address().port;
-const app = spawn(process.execPath, [resolve(worktree, "dashboard/node_modules/next/dist/bin/next"), "start", "--port", String(port)], {
+const app = spawn(process.execPath, [resolve(worktree, "dashboard/node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)], {
   cwd: resolve(worktree, "dashboard"), stdio: "ignore",
   // Deliberate allowlist: don't inherit any real OIDC configuration/credentials.
   env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: "production", NEXTAUTH_URL: origin, NEXTAUTH_SECRET: secret, PLATFORM_API_URL: `http://127.0.0.1:${fixturePort}`,
@@ -54,8 +53,18 @@ const app = spawn(process.execPath, [resolve(worktree, "dashboard/node_modules/n
 let browser;
 try {
   for (let attempt = 0; ; attempt++) {
-    try { await fetch(`${origin}/sample`); break; }
-    catch { if (attempt > 100) throw new Error("Local fixture app did not start"); await new Promise((r) => setTimeout(r, 100)); }
+    if (!app.pid || app.exitCode !== null || app.signalCode) throw new Error("Local fixture app exited");
+    // The macOS harness must profile its own Next process even if the port was occupied.
+    const listener = spawnSync("lsof", ["-nP", "-a", "-p", String(app.pid), "-iTCP:" + port, "-sTCP:LISTEN"], { stdio: "ignore" });
+    if (listener.error) throw listener.error;
+    if (listener.status === 0) {
+      const response = await fetch(`${origin}/signin`, { redirect: "error", signal: AbortSignal.timeout(10000) });
+      await response.body?.cancel();
+      if (!response.ok) throw new Error("Fixture sign-in returned HTTP " + response.status);
+      break;
+    }
+    if (attempt >= 100) throw new Error("Local fixture app did not start");
+    await new Promise((r) => setTimeout(r, 100));
   }
   browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--no-sandbox"] });
   const traces = [];

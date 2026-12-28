@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import and_, case, or_, select, update
 
-from .agent_models import AgentAction, AgentInputRequest, AgentRun
+from .agent_models import AgentAction, AgentInputRequest
 from .agent_resources import CalendarResource
 from .agent_schemas import EvidenceRequest, InputRequestCreate
 from .hosted_agent_models import HostedAgentTask
@@ -330,8 +330,8 @@ def process_hosted_task(database, settings, store, task_id, token):
                     raise HostedPolicyError("model_binding_changed")
                 session.rollback()  # no transaction/lock spans the provider HTTP
             decision = hosted_agent_model.decide(settings, request, excerpt, provider=bound_provider)
-        except (hosted_agent_model.HostedModelError, HostedPolicyError) as exc:
-            error = exc.code
+        except (hosted_agent_model.HostedModelError, HostedPolicyError, HTTPException, ValidationError) as exc:
+            error = _safe_code(exc)
         # Always revalidate source/authority/lease after HTTP, including cancellation.
         with database.session_factory() as session:
             task = _locked(session, task_id, token)

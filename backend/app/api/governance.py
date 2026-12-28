@@ -20,7 +20,6 @@ router = APIRouter()
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/activity",
-    response_model=list[ContractActivityResponse],
     tags=["audit"],
 )
 def contract_activity(
@@ -35,7 +34,6 @@ def contract_activity(
 
 @router.get(
     "/organizations/{organization_id}/audit-events",
-    response_model=list[AuditEventResponse],
     tags=["audit"],
 )
 def list_audit_events(
@@ -59,7 +57,6 @@ def list_audit_events(
 
 @router.get(
     "/organizations/{organization_id}/notifications",
-    response_model=list[NotificationResponse],
     tags=["notifications"],
 )
 def list_notifications(
@@ -77,7 +74,6 @@ def list_notifications(
 
 @router.patch(
     "/organizations/{organization_id}/notifications/{notification_id}/read",
-    response_model=NotificationResponse,
     tags=["notifications"],
 )
 def mark_notification_read(
@@ -106,7 +102,6 @@ def mark_all_notifications_read(
 
 @router.post(
     "/organizations/{organization_id}/portfolio/questions",
-    response_model=PortfolioQuestionResponse,
     tags=["portfolio"],
 )
 def answer_portfolio_question(
@@ -120,7 +115,6 @@ def answer_portfolio_question(
 
 @router.get(
     "/organizations/{organization_id}/reports/overview",
-    response_model=ReportOverviewResponse,
     tags=["reports"],
 )
 def report_overview(

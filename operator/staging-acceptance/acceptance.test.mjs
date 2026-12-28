@@ -111,6 +111,13 @@ test('no denial -> bounded stop, no confirmation input', async () => {
   await assert.rejects(observe(envelope(), { ...options, waitSeconds: 3 }, r.dependencies), /no_denial/);
   assert.equal(r.calls.length, 3);
 });
+test('one-second observation includes a poll after the positive baseline', async () => {
+  const r = rig();
+  const result = await observe(envelope(), { ...options, waitSeconds: 1 }, r.dependencies);
+  assert.equal(result.status, 401);
+  assert.equal(result.polls, 1);
+});
+
 test('denial after expiry cannot pass', async () => {
   const r = rig();
   const fetch = r.dependencies.fetchImpl;

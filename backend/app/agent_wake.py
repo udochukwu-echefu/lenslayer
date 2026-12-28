@@ -147,13 +147,12 @@ def enqueue_next_agent_wake(database, settings, *, transport=None, current_task_
             return True
         target = max(next_at + timedelta(seconds=2), now + timedelta(seconds=2))
         scheduled = datetime.fromtimestamp(math.ceil(target.timestamp() / 5) * 5, timezone.utc)
-        stamp = scheduled.isoformat().replace("+00:00", "Z")
         # Chain early replacements from their delivered name. With clock skew,
         # A -> B -> C must never collide with completed A's deduplication tombstone.
         early_name = current_task_name.rsplit("/", 1)[-1] if next_at > now else ""
         if early_name:
             scheduled += timedelta(seconds=5)
-            stamp = scheduled.isoformat().replace("+00:00", "Z")
+        stamp = scheduled.isoformat().replace("+00:00", "Z")
         task_id = "w-" + hashlib.sha256((stamp + "|" + early_name).encode()).hexdigest()
         name = settings.agent_worker_queue + "/tasks/" + task_id
         origin = settings.agent_worker_url.rstrip("/")

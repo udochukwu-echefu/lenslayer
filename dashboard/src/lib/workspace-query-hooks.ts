@@ -17,9 +17,23 @@ export function overviewWindow(now = new Date()): OverviewWindow {
   return { day_start: start.toISOString(), week_end: end.toISOString() };
 }
 
+export function useLocalDayStart() {
+  const [start, setStart] = useState(() => new Date().setHours(0, 0, 0, 0));
+  useEffect(() => {
+    // Advance by a local calendar day, including 23- and 25-hour days.
+    const midnight = new Date(start).setHours(24, 0, 0, 0);
+    const refresh = () => setStart(new Date().setHours(0, 0, 0, 0));
+    const timer = setTimeout(refresh, Math.max(0, midnight - Date.now()));
+    window.addEventListener("focus", refresh);
+    return () => { clearTimeout(timer); window.removeEventListener("focus", refresh); };
+  }, [start]);
+  return start;
+}
+
 export function useWorkspaceOverview(organizationId: string) {
-  const [window] = useState(() => overviewWindow());
-  return useQuery({ queryKey: ["overview", organizationId, window], queryFn: ({ signal }) => api.queryOverview(organizationId, window, { signal }), enabled: Boolean(organizationId), refetchInterval: (query) => query.state.data?.counts.processing ? 5000 : false });
+  const window = overviewWindow(new Date(useLocalDayStart()));
+  const query = useQuery({ queryKey: ["overview", organizationId, window], queryFn: ({ signal }) => api.queryOverview(organizationId, window, { signal }), enabled: Boolean(organizationId), refetchInterval: (query) => query.state.data?.counts.processing ? 5000 : false });
+  return { ...query, window };
 }
 
 export function useCalendarGrid(organizationId: string, window: CalendarWindow) {
@@ -27,8 +41,8 @@ export function useCalendarGrid(organizationId: string, window: CalendarWindow) 
 }
 
 export function useTaskCounts(organizationId: string) {
-  const [window] = useState(() => overviewWindow());
-  return useQuery({ queryKey: ["tasks", organizationId, "counts", window.day_start], queryFn: ({ signal }) => api.queryTaskCounts(organizationId, window.day_start, { signal }), enabled: Boolean(organizationId) });
+  const dayStart = new Date(useLocalDayStart()).toISOString();
+  return useQuery({ queryKey: ["tasks", organizationId, "counts", dayStart], queryFn: ({ signal }) => api.queryTaskCounts(organizationId, dayStart, { signal }), enabled: Boolean(organizationId) });
 }
 
 function usePageState(organizationId: string, filters: object) {

@@ -1,17 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveAuthenticatedSession, resolvePlatformApiPrefix } from "./api";
-
-describe("resolvePlatformApiPrefix", () => {
-  it("uses the Cloud Run origin without leaving a double slash", () => {
-    expect(resolvePlatformApiPrefix("https://lenslayer-api.example.run.app/"))
-      .toBe("https://lenslayer-api.example.run.app/api/v1");
-  });
-
-  it("keeps the server proxy fallback for local development", () => {
-    expect(resolvePlatformApiPrefix()).toBe("/api/platform/api/v1");
-  });
-});
+import { resolveAuthenticatedSession } from "./api";
 
 describe("resolveAuthenticatedSession", () => {
   it("waits once for the safe authenticated identity, not a browser bearer", async () => {

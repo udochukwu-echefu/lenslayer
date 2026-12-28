@@ -17,7 +17,7 @@ def calendar_grid(service, organization_id, user, month: date, grid_start: date,
         bounds = [datetime.combine(day, time.min, tzinfo=tz).astimezone(timezone.utc) for day in days]
     except (ValueError, OverflowError, ZoneInfoNotFoundError):
         raise HTTPException(422, "Invalid calendar date or timezone.") from None
-    if month.day != 1 or grid_start > month or month - grid_start > timedelta(days=6) or days[-1] < end_month:
+    if month.day != 1 or grid_start > month or month - grid_start > timedelta(days=6):
         raise HTTPException(422, "Choose the visible 42-day grid containing the selected month.")
 
     def records(model, kind, status):

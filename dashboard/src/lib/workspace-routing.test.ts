@@ -10,6 +10,7 @@ it("keeps one shared private layout, including the workspace-bound Calendar call
     expect(existsSync(resolve(app, `(workspace)/${section}/layout.tsx`))).toBe(false);
   }
   expect(existsSync(resolve(app, "(workspace)/calendar/oauth-return/page.tsx"))).toBe(true);
-  for (const route of ["sample", "signin", "signup", "auth", "invite", "shared"]) expect(existsSync(resolve(app, `${route}/layout.tsx`))).toBe(true);
+  expect(existsSync(resolve(app, "sample/page.tsx"))).toBe(true);
+  for (const route of ["signin", "signup", "auth", "invite", "shared"]) expect(existsSync(resolve(app, `${route}/layout.tsx`))).toBe(true);
   expect(readFileSync(resolve(app, "layout.tsx"), "utf8")).not.toMatch(/readWorkspaceBootstrap|Providers|workspace-layout/);
 });

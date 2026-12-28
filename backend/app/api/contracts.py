@@ -22,7 +22,6 @@ router = APIRouter(route_class=UploadRoute)
 
 @router.post(
     "/organizations/{organization_id}/contracts",
-    response_model=ContractCreatedResponse,
     status_code=status.HTTP_202_ACCEPTED,
     tags=["contracts"],
 )
@@ -78,7 +77,6 @@ async def create_contract(
 
 @router.get(
     "/organizations/{organization_id}/contracts",
-    response_model=list[ContractResponse],
     tags=["contracts"],
 )
 def list_contracts(
@@ -91,7 +89,6 @@ def list_contracts(
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}",
-    response_model=ContractResponse,
     tags=["contracts"],
 )
 def get_contract(
@@ -105,7 +102,6 @@ def get_contract(
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/jobs",
-    response_model=list[JobResponse],
     tags=["jobs"],
 )
 def list_jobs(
@@ -119,7 +115,6 @@ def list_jobs(
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/deal-passport",
-    response_model=DealPassportResponse,
     tags=["contracts"],
 )
 def deal_passport(

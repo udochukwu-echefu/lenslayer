@@ -48,6 +48,8 @@ class AccountServiceMixin:
     def delete_account(self, user: User, confirmation: str) -> dict[str, object]:
         if confirmation.strip() != DELETION_CONFIRMATION:
             raise HTTPException(status_code=400, detail=f'Type "{DELETION_CONFIRMATION}" to confirm account deletion.')
+        for organization_id in sorted(m.organization_id for m in self._memberships_of(user)):
+            self._lock_workspace(organization_id)
         blockers = self.account_deletion_blockers(user)
         if blockers:
             raise HTTPException(
@@ -86,7 +88,8 @@ class AccountServiceMixin:
         }
 
     def _memberships_of(self, user: User) -> list[Membership]:
-        return list(self.session.scalars(select(Membership).where(Membership.user_id == user.id)).all())
+        return list(self.session.scalars(select(Membership).where(
+            Membership.user_id == user.id).execution_options(populate_existing=True)).all())
 
     def _member_count(self, organization_id: str) -> int:
         return int(self.session.scalar(

@@ -25,7 +25,6 @@ router = APIRouter(route_class=UploadRoute)
 
 @router.get(
     "/organizations/{organization_id}/integrations/providers",
-    response_model=list[IntegrationProviderResponse],
     tags=["integrations"],
 )
 def list_integration_providers(
@@ -38,7 +37,6 @@ def list_integration_providers(
 
 @router.get(
     "/organizations/{organization_id}/intake/email-address",
-    response_model=IntakeAddressResponse,
     tags=["intake"],
 )
 def get_intake_email_address(
@@ -51,7 +49,6 @@ def get_intake_email_address(
 
 @router.get(
     "/organizations/{organization_id}/integrations",
-    response_model=list[IntegrationConnectionResponse],
     tags=["integrations"],
 )
 def list_integrations(
@@ -68,7 +65,6 @@ def list_integrations(
 
 @router.post(
     "/organizations/{organization_id}/integrations",
-    response_model=IntegrationConnectionResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["integrations"],
 )
@@ -99,7 +95,6 @@ def revoke_integration(
 
 @router.get(
     "/organizations/{organization_id}/integrations/imports",
-    response_model=list[IntegrationImportResponse],
     tags=["integrations"],
 )
 def list_integration_imports(
@@ -116,7 +111,6 @@ def list_integration_imports(
 
 @router.post(
     "/organizations/{organization_id}/intake/email",
-    response_model=IntakeCreatedResponse,
     status_code=status.HTTP_202_ACCEPTED,
     tags=["intake"],
 )
@@ -161,7 +155,6 @@ async def intake_forwarded_email(
 
 @router.post(
     "/organizations/{organization_id}/integrations/google-drive/imports",
-    response_model=IntakeCreatedResponse,
     status_code=status.HTTP_202_ACCEPTED,
     tags=["integrations"],
 )
@@ -208,7 +201,6 @@ async def import_google_drive_file(
 
 @router.post(
     "/organizations/{organization_id}/integrations/{provider}/imports",
-    response_model=IntakeCreatedResponse,
     status_code=status.HTTP_202_ACCEPTED,
     tags=["integrations"],
 )

@@ -4,14 +4,11 @@ No env/subscription access, retry, redirects, tools, raw logging or fallback.
 The immutable human plan, approval ledger and completion checker remain authoritative.
 """
 import json
-import time  # retained for monotonic deadline test/patch compatibility
 
 from .hosted_agent_schemas import ModelDecision
-from .hosted_model_providers import OPENAI, HostedModelError, select_provider
+from .hosted_model_providers import HostedModelError, select_provider
 from .hosted_model_protocol import MAX_OUTPUT_TOKENS, bounded_json, decision_text
 
-# Legacy constants are not configurable endpoints/models.
-MODEL, MODEL_URL = OPENAI.model, OPENAI.responses_url
 INSTRUCTIONS = (
     'Assess only whether the fixed human-authored plan is clear. Return JSON, e.g. {"decision":"needs_input"}. '
     'Allowed decisions: proceed, needs_input, decline. Missing or conflicting facts require needs_input; '

@@ -1,5 +1,5 @@
 import { iterateEvents, type IterateEventsOptions } from "./events.js";
-import { pollRun, type PollOptions } from "./polling.js";
+import { pollRun, validInstant, type PollOptions } from "./polling.js";
 import { AgentTransport, boundedInteger, type ClientOptions } from "./transport.js";
 import type { ActionCreate, AgentAction, AgentRun, AgentTool, EvidenceReceipt, EvidenceRequest, EventOptions, InputRequest, InputRequestCreate, InputSupply, RequestOptions, RunCreate, RunEvent, WorkflowActionCreate, WorkflowCreate } from "./types.js";
 import type { ContextSearch, ContextSearchHit, ContextEvidenceReceipt, WorkflowGraphCreate, WorkflowGraph, ToolName } from "./types.js";
@@ -148,10 +148,17 @@ function shape(value: unknown, required: string[], optional: string[] = []): ass
 }
 function invalid(): never { throw new Error("Invalid bounded context/graph input. Use the documented closed shape, explicit scope, boolean facts and timezone-aware dates."); }
 function text(value: unknown, max: number) { if (typeof value !== "string" || !value.trim() || [...value.trim()].length > max) invalid(); }
-function instant(value: unknown) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.test(value) || !Number.isFinite(Date.parse(value))) invalid();
-  const calendar = new Date(`${value.slice(0, 10)}T00:00:00Z`);
-  if (!Number.isFinite(calendar.valueOf()) || calendar.toISOString().slice(0, 10) !== value.slice(0, 10)) invalid();
+function instant(value: unknown) { if (!validInstant(value)) invalid(); }
+function validateDependencies(nodes: Map<string, string[]>) {
+  const visited = new Set<string>(), visiting = new Set<string>();
+  function visit(id: string) {
+    if (!nodes.has(id) || visiting.has(id)) invalid();
+    if (visited.has(id)) return;
+    visiting.add(id);
+    for (const dep of nodes.get(id)!) visit(dep);
+    visiting.delete(id); visited.add(id);
+  }
+  for (const id of nodes.keys()) visit(id);
 }
 function ids(value: unknown, min = 1, max = 100): asserts value is string[] {
   if (!Array.isArray(value) || value.length < min || value.length > max) invalid();
@@ -191,15 +198,7 @@ function validateGraph(input: unknown): asserts input is WorkflowGraphCreate {
     if (!input.context_ids.map((id) => id.trim()).includes((node.task.context_id as string).trim())) invalid();
     if (node.task.description !== undefined && (typeof node.task.description !== "string" || [...node.task.description].length > 4000)) invalid();
   }
-  const visited = new Set<string>(), visiting = new Set<string>();
-  function visit(id: string) {
-    if (!nodes.has(id) || visiting.has(id)) invalid();
-    if (visited.has(id)) return;
-    visiting.add(id);
-    for (const dep of nodes.get(id)!) { if (dep === id) invalid(); visit(dep); }
-    visiting.delete(id); visited.add(id);
-  }
-  for (const id of nodes.keys()) visit(id);
+  validateDependencies(nodes);
 }
 
 function responseCheck(check: () => void) {
@@ -212,7 +211,9 @@ function validateContextResults(data: unknown, receipt: boolean, scope?: string[
       shape(entry, ["context_id", "version_id", "source_sha256", "start_offset", "end_offset", "excerpt", ...(receipt ? ["id", "created_at"] : [])]);
       text(entry.context_id, 64); text(entry.version_id, 64);
       if (scope && !scope.map((id) => id.trim()).includes(entry.context_id as string)) invalid();
-      if (typeof entry.source_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.source_sha256) || !Number.isSafeInteger(entry.start_offset) || !Number.isSafeInteger(entry.end_offset) || (entry.start_offset as number) < 0 || (entry.end_offset as number) < (entry.start_offset as number) || typeof entry.excerpt !== "string" || [...entry.excerpt].length > 4000) invalid();
+      if (typeof entry.source_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.source_sha256) || !Number.isSafeInteger(entry.start_offset) || !Number.isSafeInteger(entry.end_offset) || (entry.start_offset as number) < 0 || typeof entry.excerpt !== "string") invalid();
+      const length = [...entry.excerpt].length;
+      if (!length || length > 4000 || (entry.end_offset as number) - (entry.start_offset as number) !== length) invalid();
       if (receipt) { text(entry.id, 64); instant(entry.created_at); }
     }
   });
@@ -228,12 +229,6 @@ function validateGraphResponse(data: unknown, runId: string): void {
       if (!["blocked", "ready", "completed", "skipped"].includes(node.status as string) || nodes.has(node.id as string) || actions.has(node.action_id as string)) invalid();
       nodes.set(node.id as string, node.depends_on); actions.add(node.action_id as string);
     }
-    const visiting = new Set<string>(), visited = new Set<string>();
-    function visit(id: string) {
-      if (!nodes.has(id) || visiting.has(id)) invalid();
-      if (visited.has(id)) return;
-      visiting.add(id); for (const dep of nodes.get(id)!) visit(dep); visiting.delete(id); visited.add(id);
-    }
-    for (const id of nodes.keys()) visit(id);
+    validateDependencies(nodes);
   });
 }

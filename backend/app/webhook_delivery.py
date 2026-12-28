@@ -16,6 +16,10 @@ import time
 from urllib.parse import urlsplit, urlunsplit
 
 import certifi
+from sqlalchemy import select
+
+from .models import WebhookDelivery, WebhookSubscription
+from .service_domains.common import json_dump, json_load
 
 SIGNATURE_HEADER = "X-LensLayer-Signature"
 TIMEOUT_SECONDS = 10.0
@@ -70,3 +74,25 @@ def send_webhook(target_url: str, secret: str, event_type: str, delivery_id: str
         return response.status
     finally:
         connection.close()
+
+
+def enqueue_webhook_deliveries(session, organization_id: str, event_type: str, contract_id: str | None, payload: dict) -> None:
+    subscriptions = session.scalars(
+        select(WebhookSubscription).where(
+            WebhookSubscription.organization_id == organization_id,
+            WebhookSubscription.status == "active",
+        )
+    ).all()
+    for subscription in subscriptions:
+        if event_type not in set(json_load(subscription.events_json, [])):
+            continue
+        session.add(
+            WebhookDelivery(
+                organization_id=organization_id,
+                subscription_id=subscription.id,
+                contract_id=contract_id,
+                event_type=event_type,
+                payload_json=json_dump({"event": event_type, "data": payload}),
+                status="pending",
+            )
+        )

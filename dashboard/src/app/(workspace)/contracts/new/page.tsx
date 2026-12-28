@@ -15,6 +15,11 @@ const MAX_SIZE = 25 * 1024 * 1024;
 const ACCEPTED = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain"];
 
 export default function NewContractPage() {
+  const { activeOrganization } = useWorkspace();
+  return <WorkspaceUpload key={activeOrganization?.id} />;
+}
+
+function WorkspaceUpload() {
   const { activeOrganization, canUpload } = useWorkspace();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -23,10 +28,7 @@ export default function NewContractPage() {
   const [fileError, setFileError] = useState("");
   const mutation = useMutation({
     mutationFn: (form: FormData) => api.createContract(activeOrganization!.id, form),
-    onSuccess: async ({ contract }) => {
-      await invalidateWorkspaceRecords(queryClient, contract.organization_id, "contracts");
-      router.push(`/contracts/${contract.id}`);
-    },
+    onSuccess: ({ contract }) => invalidateWorkspaceRecords(queryClient, contract.organization_id, "contracts"),
   });
   const settingsQuery = useQuery({
     queryKey: ["organization-settings", activeOrganization?.id],
@@ -51,7 +53,8 @@ export default function NewContractPage() {
     if (!file) return setFileError("Choose a contract to continue.");
     const form = new FormData(event.currentTarget);
     form.set("file", file);
-    mutation.mutate(form);
+    // Per-call callbacks detach on unmount, so a late response cannot navigate a different workspace.
+    mutation.mutate(form, { onSuccess: ({ contract }) => router.push(`/contracts/${contract.id}`) });
   }
 
   return <div className="page upload-page">

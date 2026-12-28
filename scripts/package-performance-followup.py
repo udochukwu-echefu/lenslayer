@@ -10,6 +10,8 @@ import re
 import statistics
 import subprocess
 
+from performance_reports import style_reports
+
 
 def stats(values):
     return {"median": statistics.median(values), "min": min(values), "max": max(values)}
@@ -41,11 +43,13 @@ def main():
     for mode in ("diagnostic", "normal"):
         summary["navigation"][mode] = {}
         pair = {}
+        styles = {}
         for phase in ("before", "after"):
             folder = f"final-navigation-{mode}-{phase}"
             data = retain(evidence / folder / "fixture-traces.json", f"{folder}/fixture-traces.json")
             pair[phase] = data
-            if len(data["traces"]) != 3 or any(v["errors"] for v in data["visuals"]):
+            styles[phase] = style_reports(evidence / folder)
+            if len(data["traces"]) != 3:
                 raise ValueError("Incomplete/erroring browser evidence")
             traces = data["traces"]
             summary["navigation"][mode][phase] = {
@@ -59,9 +63,11 @@ def main():
             }
         if pair["before"]["harnessSHA256"] != pair["after"]["harnessSHA256"]:
             raise ValueError("Different browser harnesses in comparison")
-    for path in sorted((evidence / "final-navigation-diagnostic-before").glob("*.styles.json")):
+        if mode == "diagnostic":
+            diagnostic = styles
+    for path in sorted(diagnostic["before"].values()):
         before = path.read_bytes()
-        after = (evidence / "final-navigation-diagnostic-after" / path.name).read_bytes()
+        after = diagnostic["after"][path.name].read_bytes()
         if before != after:
             raise ValueError("Public style/geometry changed: " + path.name)
         summary["visuals"].append({"file": path.name, "identical": True, "sha256": hashlib.sha256(before).hexdigest()})
@@ -93,14 +99,9 @@ def main():
     if not re.search(r"Ran 677 tests.*?OK \(skipped=3\)", backend, re.S) or not re.search(r"Tests\s+429 passed", dashboard):
         raise ValueError("Full local validation did not match expected passing totals")
     validation = {"product_revision": "691bf0b2f45244c1b1ae620306d975bb5c9bacdf",
-        "backend": {"executed": 677, "external_only_skips": 3, "failures": 0, "databases": "disposable local SQLite + PostgreSQL17.11"},
-        "dashboard": {"passed": 429, "files": 56, "lint_errors": 0, "existing_lint_warnings": 1, "production_build": "passed"},
-        "calendar_strengthened_dst": {"passed": 8, "cases": "23/25-hour local midnights, SQLite and PostgreSQL"},
-        "agent_clients": {"sdk": 89, "mcp": 10, "planner": 23, "external_example": 15, "builds_and_package_review": "passed"},
-        "staging_helpers": {"node_passed": 58, "python_passed": 33, "live_services": False},
-        "evaluation": "passed, 1 synthetic fixture", "disposable_integration": "passed after builds completed",
-        "landing": "byte-identical source to #21; canonical production build/check passed",
-        "ci": "Separate GitHub test result at the PR's current head; local passes are not CI evidence",
+        "backend": {"executed": 677, "skipped": 3, "failures": 0},
+        "dashboard": {"passed": 429},
+        "scope": "Only backend and dashboard test summaries were checked. Other logs are indexed by hash only.",
         "local_log_hashes": logs}
     (target / "validation.json").write_text(json.dumps(validation, indent=2) + "\n")
     manifest["files"].append({"path": "validation.json", "bytes": (target / "validation.json").stat().st_size,

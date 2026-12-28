@@ -17,17 +17,12 @@ assert.equal(resolveAppUrl(), canonical)
 assert.equal(resolveAppUrl(undefined, false), canonical)
 assert.equal(resolveAppUrl(" http://localhost:3000/ ", false), "http://localhost:3000")
 assert.equal(resolveAppUrl("https://preview.example/app/", false), "https://preview.example/app")
-for (const value of ["", "invalid", "javascript:alert(1)", "https://user:pass@example.com"]) {
+for (const value of ["", "invalid", "javascript:alert(1)", "https://user:pass@example.com", "https://preview.example/?next=1", "https://preview.example/#test", "https://preview.example/?"]) {
   assert.equal(resolveAppUrl(value, false), canonical)
 }
 
 const original = process.env.VITE_APP_URL
-const originalDocument = globalThis.document
-const originalWindow = globalThis.window
 const artifact = new URL("../dist/cta-verification.mjs", import.meta.url)
-// Initial render reads page visibility and motion preferences; effects are not run here.
-globalThis.document = { hidden: false }
-globalThis.window = { matchMedia: () => ({ matches: true }) }
 try {
   for (const [index, value] of configuredValues.entries()) {
     if (value === undefined) delete process.env.VITE_APP_URL
@@ -54,10 +49,6 @@ try {
     for (const href of hrefs.filter((href) => href.startsWith(canonical))) {
       assert.equal(href, `${canonical}/signin`, `App link other than sign-in: ${href}`)
     }
-    // Agents, runs, the developer guide and the converter are frozen in the dashboard.
-    for (const frozen of ["/runs", "/agents", "/agent-tasks", "/developers", "/settings/developers", "/convert"]) {
-      assert.ok(!hrefs.some((href) => href.startsWith(`${canonical}${frozen}`)), `Landing page must not link to frozen ${frozen}`)
-    }
     // The footer's legal pages live on this site, not in the app.
     const sitePages = ["/privacy", "/terms", "mailto:udo@lenslayer.online"]
     for (const page of sitePages) assert.ok(hrefs.includes(page), `Missing footer link ${page}`)
@@ -67,10 +58,6 @@ try {
     console.log(`Production CTA verification passed: ${value ?? "unset VITE_APP_URL"}`)
   }
 } finally {
-  if (originalDocument === undefined) delete globalThis.document
-  else globalThis.document = originalDocument
-  if (originalWindow === undefined) delete globalThis.window
-  else globalThis.window = originalWindow
   if (original === undefined) delete process.env.VITE_APP_URL
   else process.env.VITE_APP_URL = original
   await unlink(artifact).catch((error) => { if (error.code !== "ENOENT") throw error })

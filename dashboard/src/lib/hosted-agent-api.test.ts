@@ -37,10 +37,10 @@ it("uses exact human hosted routes with no credential body, cache or implicit pr
 it("uses existing private contract/member/connection routes despite public-access build settings", async () => {
   const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(Response.json([]))); vi.stubGlobal("fetch", fetchMock);
   const { api } = await import("./api"); const controller = new AbortController();
-  await api.contracts("org-1", { privateWorkspace: true, signal: controller.signal });
+  await api.queryContracts("org-1", {}, { privateWorkspace: true, signal: controller.signal });
   await api.members("org-1", { privateWorkspace: true, signal: controller.signal });
   await api.integrations("org-1", "google_calendar", { privateWorkspace: true, signal: controller.signal });
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/platform/api/v1/organizations/org-1/contracts", "/api/platform/api/v1/organizations/org-1/members", "/api/platform/api/v1/organizations/org-1/integrations?provider=google_calendar"]);
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/platform/api/v1/organizations/org-1/query/contracts?limit=25&offset=0", "/api/platform/api/v1/organizations/org-1/members", "/api/platform/api/v1/organizations/org-1/integrations?provider=google_calendar"]);
   for (const [, options] of fetchMock.mock.calls) expect(options.signal).toBe(controller.signal);
 });
 it("refuses all synthetic hosted calls without contacting backend", async () => {

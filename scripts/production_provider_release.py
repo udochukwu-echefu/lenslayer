@@ -12,8 +12,7 @@ from pathlib import Path
 import subprocess
 
 from scripts.production_provider_profile import (
-    ENV_NAMES, PREFIX, SECRET_NAMES, SERVICES, optional_name, provider_settings,
-    validate_snapshot,
+    ENV_NAMES, PREFIX, SECRET_NAMES, SERVICES, optional_name, validate_snapshot,
 )
 
 ROOT = Path(__file__).resolve().parents[1]

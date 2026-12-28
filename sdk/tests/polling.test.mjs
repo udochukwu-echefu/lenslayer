@@ -56,7 +56,9 @@ test("an already-aborted caller signal never starts polling", async () => {
   await assert.rejects(api.pollRun(run.id, { signal: AbortSignal.abort() }), { name: "AbortError" });
 });
 
-test("timezone-free polling deadlines are rejected", async () => {
+test("impossible or timezone-free polling deadlines are rejected", async () => {
   const api = new LensLayerClient({ baseUrl: "https://example.com", token, fetch: () => assert.fail("Invalid date") });
-  await assert.rejects(api.pollRun(run.id, { deadlineAt: "2099-01-01T09:00:00" }), /timezone/);
+  for (const deadlineAt of ["2099-01-01T09:00:00", "2099-02-30T00:00Z"]) {
+    await assert.rejects(api.pollRun(run.id, { deadlineAt }), /timezone/);
+  }
 });

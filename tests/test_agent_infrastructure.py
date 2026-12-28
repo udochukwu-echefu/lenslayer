@@ -1,7 +1,4 @@
 import copy
-import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -422,8 +419,10 @@ class AgentInfrastructureTests(unittest.TestCase):
         url = f"/api/v1/agent/runs/{run['id']}/events"
         first = self.client.get(url + "?limit=1", headers=headers).json()
         rest = self.client.get(url + "?after_sequence=1", headers=headers).json()
-        self.assertEqual(first[0]["sequence"], 1)
-        self.assertTrue(all(item["sequence"] > 1 for item in rest))
+        events = self.client.get(url, headers=headers).json()
+        self.assertEqual([item["sequence"] for item in first], [1])
+        self.assertTrue(rest)
+        self.assertEqual(first + rest, events)
         self.assertEqual(self.client.get(url + "?after_sequence=-1", headers=headers).status_code, 422)
         self.assertEqual(self.client.get("/api/v1/agent/runs?limit=1000", headers=headers).status_code, 422)
 
