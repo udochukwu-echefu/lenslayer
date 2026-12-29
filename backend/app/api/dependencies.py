@@ -43,7 +43,7 @@ async def read_upload(upload: UploadFile, maximum: int) -> bytes:
             break
         total += len(chunk)
         if total > maximum:
-            raise HTTPException(status_code=413, detail="The uploaded document exceeds the 25 MB limit.")
+            raise HTTPException(status_code=413, detail="The uploaded document exceeds the configured size limit.")
         chunks.append(chunk)
     return b"".join(chunks)
 

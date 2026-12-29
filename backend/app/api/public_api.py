@@ -8,10 +8,8 @@ from ..schemas import (
     ApiKeyCreate,
     ApiKeyCreatedResponse,
     ApiKeyResponse,
-    AssetResponse,
     ContractResponse,
     IntakeCreatedResponse,
-    JobResponse,
     ReviewResponse,
     WebhookDeliveryResponse,
     WebhookSubscriptionCreate,
@@ -22,6 +20,7 @@ from ..review_trigger import queue_review_worker
 from ..services import PlatformService
 from .dependencies import ServiceDep, UserDep, public_api_token, read_upload
 from .uploads import UploadRoute, run_upload
+from .integrations import _intake_response
 
 
 router = APIRouter(route_class=UploadRoute)
@@ -29,7 +28,6 @@ router = APIRouter(route_class=UploadRoute)
 
 @router.get(
     "/organizations/{organization_id}/api-keys",
-    response_model=list[ApiKeyResponse],
     tags=["public-api"],
 )
 def list_api_keys(
@@ -42,7 +40,6 @@ def list_api_keys(
 
 @router.post(
     "/organizations/{organization_id}/api-keys",
-    response_model=ApiKeyCreatedResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["public-api"],
 )
@@ -72,7 +69,6 @@ def revoke_api_key(
 
 @router.get(
     "/organizations/{organization_id}/webhooks",
-    response_model=list[WebhookSubscriptionResponse],
     tags=["webhooks"],
 )
 def list_webhooks(
@@ -88,7 +84,6 @@ def list_webhooks(
 
 @router.post(
     "/organizations/{organization_id}/webhooks",
-    response_model=WebhookSubscriptionCreatedResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["webhooks"],
 )
@@ -131,7 +126,6 @@ def rotate_webhook_secret(organization_id: str, webhook_id: str, service: Servic
 
 @router.get(
     "/organizations/{organization_id}/webhook-deliveries",
-    response_model=list[WebhookDeliveryResponse],
     tags=["webhooks"],
 )
 def list_webhook_deliveries(
@@ -148,7 +142,6 @@ def list_webhook_deliveries(
 
 @router.post(
     "/public/contracts",
-    response_model=IntakeCreatedResponse,
     status_code=status.HTTP_202_ACCEPTED,
     tags=["public-api"],
 )
@@ -168,7 +161,7 @@ async def public_api_upload_contract(
 
     def create(service: PlatformService) -> IntakeCreatedResponse:
         api_key, user = service.authenticate_api_key(public_api_token(request), "contracts:write")
-        import_record, contract, asset, job = service.create_imported_contract(
+        created = service.create_imported_contract(
             api_key.organization_id,
             user,
             provider="public_api",
@@ -185,12 +178,7 @@ async def public_api_upload_contract(
             retain_source_text=retain_source_text,
             retention_days=retention_days,
         )
-        return IntakeCreatedResponse(
-            import_record=service.integration_import_response(import_record),
-            contract=service.contract_response(contract),
-            asset=AssetResponse.model_validate(asset),
-            job=JobResponse.model_validate(job),
-        )
+        return _intake_response(service, created)
 
     result = await run_upload(request, create)
     queue_review_worker(background_tasks, request.app.state.settings)
@@ -199,7 +187,6 @@ async def public_api_upload_contract(
 
 @router.get(
     "/public/contracts/{contract_id}",
-    response_model=ContractResponse,
     tags=["public-api"],
 )
 def public_api_get_contract(
@@ -213,7 +200,6 @@ def public_api_get_contract(
 
 @router.get(
     "/public/contracts/{contract_id}/review",
-    response_model=ReviewResponse,
     tags=["public-api"],
 )
 def public_api_get_review(

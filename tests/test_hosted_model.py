@@ -8,7 +8,8 @@ import httpx
 from pydantic import ValidationError
 
 from backend.app.config import Settings
-from backend.app.hosted_agent_model import MODEL, MODEL_URL, HostedModelError, decide as explicit_decide
+from backend.app.hosted_model_providers import OPENAI, HostedModelError
+from backend.app.hosted_agent_model import decide as explicit_decide
 from backend.app.hosted_agent_schemas import HostedTaskCreate
 from backend.app.models import utcnow
 
@@ -25,7 +26,7 @@ class HostedModelTests(unittest.TestCase):
             "summary": "Exact summary", "start_at": "2026-12-01T09:00:00Z", "end_at": "2026-12-01T10:00:00Z"})
 
     def response(self, **overrides):
-        return {"model": MODEL, "status": "completed", "output": [{"type": "message", "role": "assistant", "status": "completed",
+        return {"model": OPENAI.model, "status": "completed", "output": [{"type": "message", "role": "assistant", "status": "completed",
             "content": [{"type": "output_text", "text": '{"decision":"proceed"}'}]}], **overrides}
 
     def reject(self, response, code="model_response_invalid"):
@@ -38,11 +39,11 @@ class HostedModelTests(unittest.TestCase):
         requests = []
         def handle(request):
             requests.append(request)
-            self.assertEqual(str(request.url), MODEL_URL)
+            self.assertEqual(str(request.url), OPENAI.responses_url)
             self.assertEqual(request.method, "POST")
             self.assertEqual(request.headers["authorization"], "Bearer fake-product-secret")
             body = json.loads(request.content)
-            self.assertEqual(body["model"], MODEL)
+            self.assertEqual(body["model"], OPENAI.model)
             self.assertEqual(body["reasoning"], {"effort": "high"})
             self.assertEqual(body["max_output_tokens"], 2048)
             self.assertFalse(body["store"])
@@ -92,5 +93,5 @@ class HostedModelTests(unittest.TestCase):
         body["output"].insert(0, {"type": "reasoning", "summary": "private reasoning never checkpointed"})
         decision = decide(self.settings, self.request, "", transport=httpx.MockTransport(lambda _: httpx.Response(200, json=body)))
         self.assertEqual(decision.model_dump(), {"decision": "proceed"})
-        with patch("backend.app.hosted_agent_model.time.monotonic", side_effect=[0, 61]):
+        with patch("backend.app.hosted_model_protocol.time.monotonic", side_effect=[0, 61]):
             self.reject(httpx.Response(200, json=self.response()))

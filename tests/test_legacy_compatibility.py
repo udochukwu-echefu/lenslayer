@@ -195,7 +195,7 @@ class LegacyRuntimeTests(unittest.TestCase):
             return (delivery.status, delivery.attempts, delivery.last_error,
                     delivery.delivered_at, delivery.updated_at, subscription.last_delivery_at)
 
-    def test_newer_success_survives_older_failure_with_real_sql_sessions(self):
+    def exercise_overlapping_claims(self, *, newer_succeeds):
         self.make_delivery()
         old_claim = worker.claim_next_webhook(self.database)
         terminal = []
@@ -205,35 +205,13 @@ class LegacyRuntimeTests(unittest.TestCase):
             self.age_webhook_claim()
             new_claim = worker.claim_next_webhook(self.database)
             claims.append(new_claim)
-            with patch("backend.app.worker.send_webhook", return_value=204) as newer_send:
+            error = None if newer_succeeds else TimeoutError("synthetic newer response lost")
+            with patch("backend.app.worker.send_webhook", side_effect=error, return_value=204) as newer_send:
                 worker.process_webhook(self.database, *new_claim)
             requests.append((args, newer_send.call_args_list))
             terminal.append(self.webhook_state())
-            raise TimeoutError("synthetic older response lost")
-
-        with patch("backend.app.worker.send_webhook", side_effect=stalled_sender):
-            worker.process_webhook(self.database, *old_claim)
-        self.assertEqual((old_claim, claims), (("d", 1), [("d", 2)]))
-        self.assertEqual(len(requests), 1)
-        self.assertEqual(requests[0][1], [call(*requests[0][0])])
-        self.assertEqual(terminal[0][:3], ("delivered", 2, ""))
-        self.assertEqual(self.webhook_state(), terminal[0])
-        self.assertIsNone(worker.claim_next_webhook(self.database))
-
-    def test_newer_failure_survives_older_success_with_real_sql_sessions(self):
-        self.make_delivery()
-        old_claim = worker.claim_next_webhook(self.database)
-        terminal = []
-        claims, requests = [], []
-
-        def stalled_sender(*args):
-            self.age_webhook_claim()
-            new_claim = worker.claim_next_webhook(self.database)
-            claims.append(new_claim)
-            with patch("backend.app.worker.send_webhook", side_effect=TimeoutError("synthetic newer response lost")) as newer_send:
-                worker.process_webhook(self.database, *new_claim)
-            requests.append((args, newer_send.call_args_list))
-            terminal.append(self.webhook_state())
+            if newer_succeeds:
+                raise TimeoutError("synthetic older response lost")
             return 204
 
         with patch("backend.app.worker.send_webhook", side_effect=stalled_sender):
@@ -241,11 +219,19 @@ class LegacyRuntimeTests(unittest.TestCase):
         self.assertEqual((old_claim, claims), (("d", 1), [("d", 2)]))
         self.assertEqual(len(requests), 1)
         self.assertEqual(requests[0][1], [call(*requests[0][0])])
-        self.assertEqual(terminal[0][:3], ("failed", 2, "webhook_delivery_failed"))
-        self.assertIsNone(terminal[0][3])
-        self.assertIsNone(terminal[0][5])
         self.assertEqual(self.webhook_state(), terminal[0])
-        self.assertIsNone(worker.claim_next_webhook(self.database))  # Backoff still applies.
+        self.assertIsNone(worker.claim_next_webhook(self.database))
+        return terminal[0]
+
+    def test_newer_success_survives_older_failure_with_real_sql_sessions(self):
+        state = self.exercise_overlapping_claims(newer_succeeds=True)
+        self.assertEqual(state[:3], ("delivered", 2, ""))
+
+    def test_newer_failure_survives_older_success_with_real_sql_sessions(self):
+        state = self.exercise_overlapping_claims(newer_succeeds=False)
+        self.assertEqual(state[:3], ("failed", 2, "webhook_delivery_failed"))
+        self.assertIsNone(state[3])
+        self.assertIsNone(state[5])
 
     def assert_old_result_preserves_new_sending_claim(self, old_succeeds):
         self.make_delivery()

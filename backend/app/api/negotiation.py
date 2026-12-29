@@ -23,7 +23,6 @@ router = APIRouter(route_class=UploadRoute)
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/versions",
-    response_model=list[ContractVersionResponse],
     tags=["negotiation"],
 )
 def list_contract_versions(
@@ -40,7 +39,6 @@ def list_contract_versions(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/versions",
-    response_model=ContractVersionResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["negotiation"],
 )
@@ -73,7 +71,6 @@ async def upload_contract_version(
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/negotiation-items",
-    response_model=list[NegotiationItemResponse],
     tags=["negotiation"],
 )
 def list_negotiation_items(
@@ -90,7 +87,6 @@ def list_negotiation_items(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/negotiation-items",
-    response_model=NegotiationItemResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["negotiation"],
 )
@@ -107,7 +103,6 @@ def create_negotiation_item(
 
 @router.patch(
     "/organizations/{organization_id}/contracts/{contract_id}/negotiation-items/{item_id}",
-    response_model=NegotiationItemResponse,
     tags=["negotiation"],
 )
 def update_negotiation_item(
@@ -130,7 +125,6 @@ def update_negotiation_item(
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/counterparty-responses",
-    response_model=list[CounterpartyResponseResponse],
     tags=["negotiation"],
 )
 def list_counterparty_responses(
@@ -147,7 +141,6 @@ def list_counterparty_responses(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/counterparty-responses",
-    response_model=CounterpartyResponseResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["negotiation"],
 )
@@ -169,7 +162,6 @@ def create_counterparty_response(
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/negotiation-summary",
-    response_model=NegotiationSummaryResponse,
     tags=["negotiation"],
 )
 def negotiation_summary(

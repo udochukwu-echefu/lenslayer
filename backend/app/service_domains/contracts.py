@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,7 @@ from ..models import (
     utcnow,
 )
 from ..schemas import ContractResponse, JobResponse, ReviewResponse
-from .common import json_dump, json_load, safe_filename
+from .common import json_dump, json_load, validate_upload
 
 
 class ContractsServiceMixin:
@@ -40,6 +41,7 @@ class ContractsServiceMixin:
         retain_document: bool,
         retain_source_text: bool,
         retention_days: int,
+        before_store: Callable[[Contract, DocumentAsset], None] | None = None,
     ) -> tuple[Contract, DocumentAsset, ProcessingJob]:
         self.workspace.require_roles(
             organization_id,
@@ -47,14 +49,7 @@ class ContractsServiceMixin:
             {"owner", "admin", "reviewer"},
             "Viewers have read-only access and cannot upload contracts.",
         )
-        filename = safe_filename(original_name)
-        suffix = Path(filename).suffix.lower()
-        if suffix not in self.settings.allowed_extension_set:
-            raise HTTPException(status_code=415, detail="Supported file types are PDF, DOCX, and TXT.")
-        if not data:
-            raise HTTPException(status_code=400, detail="The uploaded document is empty.")
-        if len(data) > self.settings.max_upload_bytes:
-            raise HTTPException(status_code=413, detail="The uploaded document exceeds the 25 MB limit.")
+        filename, suffix = validate_upload(self.settings, original_name, data)
         scan_upload(self.settings, filename, data)
         if retention_days not in {7, 30, 90, 365}:
             raise HTTPException(status_code=422, detail="Retention must be 7, 30, 90, or 365 days.")
@@ -136,6 +131,12 @@ class ContractsServiceMixin:
                 "status": contract.status,
             },
         )
+        if before_store is not None:
+            try:
+                before_store(contract, asset)
+            except Exception:
+                self.session.rollback()
+                raise
         try:
             self.object_store.put(storage_key, data, asset.content_type)
             self.session.commit()

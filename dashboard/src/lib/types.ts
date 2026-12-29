@@ -415,17 +415,6 @@ export type PortfolioAnswer = {
   generated_by: "model" | "extractive";
 };
 
-export type AuditEvent = {
-  id: string;
-  action: string;
-  detail: Record<string, unknown>;
-  actor_user_id: string | null;
-  actor_name: string;
-  actor_email: string;
-  contract_id: string | null;
-  created_at: string;
-};
-
 export type ContractCreated = { contract: Contract; asset: { id: string; original_name: string; content_type: string; size_bytes: number; sha256: string; status: string; created_at: string }; job: Job };
 
 export type Membership = {

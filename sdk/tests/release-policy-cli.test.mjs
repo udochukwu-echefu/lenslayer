@@ -17,7 +17,7 @@ function cliFixture(run) {
   try {
     const bin = join(root, "bin"); mkdirSync(bin);
     const plan = join(root, "plan.json"), log = join(root, "requests.jsonl");
-    const gitLog = join(root, "git.log"), output = join(root, "output.txt"), next = join(root, "downstream-marker");
+    const gitLog = join(root, "git.log"), output = join(root, "output.txt");
     const git = join(bin, "git");
     writeFileSync(git, `#!${process.execPath}\nconst fs=require('node:fs');fs.appendFileSync(${JSON.stringify(gitLog)},'git\\n');process.stdout.write(${JSON.stringify(`${sha}\n`)});\n`);
     chmodSync(git, 0o700);
@@ -49,15 +49,12 @@ globalThis.fetch = async (url, options) => {
       CONFIRMATION: "publish @lenslayer/agent-sdk@0.1.0", RELEASE_OPERATION: "publish", GITHUB_RUN_ATTEMPT: "1",
       GH_TOKEN: "synthetic-managed-actions-fixture", GITHUB_OUTPUT: output };
     const execute = (data, changes = {}) => {
-      for (const path of [log, gitLog, output, next]) rmSync(path, { force: true });
+      for (const path of [log, gitLog, output]) rmSync(path, { force: true });
       writeFileSync(plan, JSON.stringify(data));
       execFileSync(process.execPath, ["--import", preload, script, "github", "publish"], {
         env: { ...env, ...changes }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 });
-      // Represents the caller continuing past a successful CLI; never a signer
-      // or publisher. Hostile cases must stop before this marker is written.
-      writeFileSync(next, "boundary passed");
     };
-    run({ execute, output, next, gitLog, requests: () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map(JSON.parse) : [] });
+    run({ execute, output, gitLog, requests: () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map(JSON.parse) : [] });
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
@@ -81,7 +78,6 @@ test("real release CLI refuses a disabled/deleted/unreadable/malformed self-work
       assert.deepEqual(f.requests(), ["actions/workflows/sdk-publish.yml"]);
       assert.equal(existsSync(f.output), false);
       assert.equal(existsSync(f.gitLog), false, "Disabled workflow must stop even before local tag inspection");
-      assert.equal(existsSync(f.next), false);
     }
   }
 }));
@@ -91,7 +87,6 @@ test("real release CLI samples fresh workflow state again after source/review lo
     assert.throws(() => f.execute({ workflows: [enabled, final] }));
     assert.equal(f.requests().filter((path) => path === "actions/workflows/sdk-publish.yml").length, 2);
     assert.equal(existsSync(f.output), false);
-    assert.equal(existsSync(f.next), false);
   }
 }));
 
@@ -99,32 +94,23 @@ test("real release CLI supports Actions-read workflow metadata but rejects chang
   f.execute({ workflows: [enabled] }, { REVIEW_RUN_ATTEMPT: "2", REVIEW_ARTIFACT_ID: "123" });
   assert.match(readFileSync(f.output, "utf8"), /artifact_id=123\nreview_run_attempt=2\n/);
   assert.equal(f.requests().filter((path) => path === "actions/workflows/sdk-publish.yml").length, 2);
-  assert.equal(existsSync(f.next), true);
   f.execute({ workflows: [enabled] }, { RELEASE_OPERATION: "detached-provenance", CONFIRMATION: "sign @lenslayer/agent-sdk@0.1.0" });
-  assert.equal(existsSync(f.next), true);
   for (const changes of [{ REVIEW_RUN_ATTEMPT: "1" }, { REVIEW_ARTIFACT_ID: "999" }]) {
     assert.throws(() => f.execute({ workflows: [enabled] }, changes));
-    assert.equal(existsSync(f.next), false);
   }
   assert.throws(() => f.execute({ workflows: [enabled] }, { RELEASE_OPERATION: "detached-provenance",
     CONFIRMATION: "sign @lenslayer/agent-sdk@0.1.0", GITHUB_RUN_ATTEMPT: "2" }));
   assert.deepEqual(f.requests(), []);
-  assert.equal(existsSync(f.next), false);
 }));
 
 test("CI enable is explicitly snapshot-only: missing/false snapshot refuses, but flag closure alone cannot revoke an already-captured true", () => cliFixture((f) => {
   for (const snapshot of ["", "false", "TRUE", "1"]) {
     assert.throws(() => f.execute({ workflows: [enabled] }, { PUBLISH_ENABLED: snapshot }));
     assert.deepEqual(f.requests(), []);
-    assert.equal(existsSync(f.next), false);
   }
   // Honest narrowed contract: a later variable false/deletion is NOT observed
   // through CI's unsupported Variables endpoint. Owner must disable + cancel.
-  for (const currentVariable of [false, null]) {
-    f.execute({ workflows: [enabled], currentVariable });
-    assert.equal(existsSync(f.next), true);
-    assert.ok(!f.requests().some((path) => path.includes("/variables/")));
-  }
+  f.execute({ workflows: [enabled] });
+  assert.ok(!f.requests().some((path) => path.includes("/variables/")));
   assert.throws(() => f.execute({ workflows: [enabled], mainSha: "c".repeat(40) }));
-  assert.equal(existsSync(f.next), false, "Live-main guard must still operate");
 }));

@@ -16,14 +16,14 @@ from sqlalchemy import and_, exists, or_, select, update
 from .agent_models import AgentAction, AgentInputRequest, AgentPrincipal, AgentRun
 from .agent_schemas import TaskActionInput, TaskSuccessCondition
 from .agent_schemas import ContextTaskActionInput, ContextTaskCondition
-from .agent_generalization_runtime import graph_action_eligible
+from .agent_generalization_runtime import graph_action_eligible, validate_context_approval
 from .agent_tools import get_tool, selected_condition
 from .config import Settings
 from .database import Database
 from .models import Membership, WorkflowTask, new_id, utcnow
 from .object_storage import ObjectStore
-from .service_domains.agents import LIVE_ACTION_STATES, TERMINAL_RUN_STATES, digest
-from .service_domains.common import aware, json_dump, json_load
+from .service_domains.agents import LIVE_ACTION_STATES, TERMINAL_RUN_STATES
+from .service_domains.common import aware, json_dump
 from .services import PlatformService
 
 
@@ -104,21 +104,7 @@ def process_task_action(database: Database, settings: Settings, object_store: Ob
             is_context = action.tool == "workspace.context_tasks.create"
             if action.tool not in {"workspace.tasks.create", "workspace.context_tasks.create"} or action.tool_version != "1":
                 raise HTTPException(status_code=422, detail="Unsupported action tool or version.")
-            if digest(action.input_json) != action.input_sha256:
-                raise HTTPException(status_code=409, detail="Invalid action input binding.")
-            if agent.require_approval and (
-                action.approval_status != "approved" or action.approved_by_user_id is None
-                or action.approved_input_sha256 != action.input_sha256
-                or action.approval_expires_at is None or aware(action.approval_expires_at) <= now
-            ):
-                raise HTTPException(status_code=409, detail="Approval is missing, stale, or expired.")
-            if agent.require_approval:
-                approver = session.scalar(select(Membership).where(
-                    Membership.organization_id == run.organization_id,
-                    Membership.user_id == action.approved_by_user_id,
-                ).with_for_update())
-                if approver is None or approver.role not in {"owner", "admin"}:
-                    raise HTTPException(status_code=403, detail="The approver no longer has approval authority.")
+            validate_context_approval(session, agent, run, action)
             payload = (ContextTaskActionInput if is_context else TaskActionInput).model_validate_json(action.input_json)
             definition = get_tool(action.tool, action.tool_version)
             evidence = definition.validate_scope(service, agent, run, payload)
@@ -194,8 +180,9 @@ def process_task_action(database: Database, settings: Settings, object_store: Ob
             service.checkpoint_agent_action(run, action, result)
             service._audit(run.organization_id, agent.delegated_by_user_id, "task.created", task.contract_id,
                            {"task_id": task.id, "agent_id": agent.id, "run_id": run.id, "action_id": action.id})
+            event = "agent.graph_checkpointed" if is_context else "agent.run_checkpointed"
             service._audit(run.organization_id, agent.delegated_by_user_id,
-                           "agent.graph_checkpointed" if is_context and run.status != "succeeded" else "agent.run_succeeded", detail={
+                           "agent.run_succeeded" if run.status == "succeeded" else event, detail={
                 "run_id": run.id, "agent_id": agent.id, "action_id": action.id, "task_id": task.id,
             })
             session.commit()

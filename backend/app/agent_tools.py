@@ -53,10 +53,7 @@ class ToolDefinition:
     name: str
     version: str
     input_model: type[BaseModel]
-    resource_kinds: tuple[str, ...]
     policy_method: str
-    execution_adapter: str
-    completion_check: str
     description: str
     writes: bool = True
     execute: Callable[..., bool] | None = None
@@ -70,22 +67,22 @@ class ToolDefinition:
 
 TOOLS = {
     ("context.retrieve", "1"): ToolDefinition(
-        "context.retrieve", "1", ContextSearch, ("context",), "retrieve_context_evidence",
-        "retained_context", "source_hash", "Lexical retrieval over explicitly scoped private context.", False),
+        "context.retrieve", "1", ContextSearch, "retrieve_context_evidence",
+        "Lexical retrieval over explicitly scoped private context.", False),
     ("workspace.context_tasks.create", "1"): ToolDefinition(
-        "workspace.context_tasks.create", "1", ContextTaskActionInput, ("context",), "validate_context_task_input",
-        "database_task", "database_read_back", "Create an exact, context-backed assigned follow-up.",
+        "workspace.context_tasks.create", "1", ContextTaskActionInput, "validate_context_task_input",
+        "Create an exact, context-backed assigned follow-up.",
         execute=_execute_task, check_completion=verify_context_task),
     ("documents.retrieve", "1"): ToolDefinition(
-        "documents.retrieve", "1", EvidenceRequest, ("contract",), "retrieve_agent_evidence",
-        "retained_document", "source_hash", "Retrieve retained source evidence.", False),
+        "documents.retrieve", "1", EvidenceRequest, "retrieve_agent_evidence",
+        "Retrieve retained source evidence.", False),
     ("workspace.tasks.create", "1"): ToolDefinition(
-        "workspace.tasks.create", "1", TaskActionInput, ("contract",), "validate_agent_task_input",
-        "database_task", "database_read_back", "Create a source-backed assigned workspace task.",
+        "workspace.tasks.create", "1", TaskActionInput, "validate_agent_task_input",
+        "Create a source-backed assigned workspace task.",
         execute=_execute_task, check_completion=verify_task),
     ("google_calendar.events.create", "1"): ToolDefinition(
-        "google_calendar.events.create", "1", CalendarActionInput, ("contract", "calendar"),
-        "validate_agent_calendar_input", "google_calendar", "google_events_get",
+        "google_calendar.events.create", "1", CalendarActionInput,
+        "validate_agent_calendar_input",
         "Create a private, single calendar event and independently read it back.",
         execute=_execute_calendar, check_completion=_verify_calendar),
 }

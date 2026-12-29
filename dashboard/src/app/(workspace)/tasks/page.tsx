@@ -2,8 +2,8 @@
 
 import { CalendarDays, Plus, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
-import { Suspense, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PageError, PageLoading } from "@/components/page-states";
 import { TaskComposer } from "@/components/task-composer";
 import { TaskList } from "@/components/task-list";
@@ -16,8 +16,14 @@ import type { TaskFilters } from "@/lib/api/workspace-queries";
 
 type Scope = "active" | "mine" | "done" | "all";
 
-function TasksContent() {
-  const search = useSearchParams();
+function TasksContent({ allowPrefill }: { allowPrefill: boolean }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  // Ignore the previous workspace's form immediately, then clear it from the URL for reloads.
+  const search = allowPrefill ? params : new URLSearchParams();
+  useEffect(() => {
+    if (!allowPrefill && params.size) router.replace("/tasks");
+  }, [allowPrefill, params, router]);
   const { activeOrganization, user, canUpload } = useWorkspace();
   const organizationId = activeOrganization?.id ?? "";
   const requestedComposer = search.get("new") === "1";
@@ -47,5 +53,7 @@ function TasksContent() {
 }
 
 export default function TasksPage() {
-  return <Suspense fallback={<div className="page"><PageLoading rows={7} /></div>}><TasksContent /></Suspense>;
+  const { activeOrganization } = useWorkspace();
+  const [initialOrganization] = useState(activeOrganization?.id);
+  return <Suspense fallback={<div className="page"><PageLoading rows={7} /></div>}><TasksContent key={activeOrganization?.id} allowPrefill={activeOrganization?.id === initialOrganization} /></Suspense>;
 }

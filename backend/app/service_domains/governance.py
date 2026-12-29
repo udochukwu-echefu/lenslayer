@@ -7,10 +7,9 @@ import io
 import math
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import contains_eager, joinedload
 
-from ..document_intelligence import PortfolioDocument
 from ..models import (
     Contract,
     ContractDecision,
@@ -35,8 +34,7 @@ from ..schemas import (
     ReportTimelinePoint,
     ReportWorkloadItem,
 )
-from .common import aware, json_dump, json_load, normalized_role
-from ..source_retention import source_expired
+from .common import aware, json_load, normalized_role
 
 
 class GovernanceServiceMixin:
@@ -104,22 +102,17 @@ class GovernanceServiceMixin:
             )
             for source in result.sources
         ]
-        if not sources:
-            return PortfolioQuestionResponse(
-                answer=result.answer,
-                sources=[],
-                generated_by=result.generated_by,
+        if sources:
+            self._audit(
+                organization_id,
+                user.id,
+                "portfolio.question_answered",
+                detail={
+                    "source_count": len(sources),
+                    "generated_by": result.generated_by,
+                },
             )
-        self._audit(
-            organization_id,
-            user.id,
-            "portfolio.question_answered",
-            detail={
-                "source_count": len(sources),
-                "generated_by": result.generated_by,
-            },
-        )
-        self.session.commit()
+            self.session.commit()
         return PortfolioQuestionResponse(
             answer=result.answer,
             sources=sources,
@@ -169,23 +162,17 @@ class GovernanceServiceMixin:
         return notification
 
     def mark_all_notifications_read(self, organization_id: str, user: User) -> None:
-        for notification in self.list_notifications(organization_id, user, unread_only=True, limit=100):
-            notification.read_at = utcnow()
+        self.workspace.membership(organization_id, user)
+        self.session.execute(update(Notification).where(
+            Notification.organization_id == organization_id,
+            Notification.user_id == user.id,
+            Notification.read_at.is_(None),
+        ).values(read_at=utcnow()))
         self.session.commit()
 
     @staticmethod
     def notification_response(notification: Notification) -> NotificationResponse:
-        return NotificationResponse(
-            id=notification.id,
-            organization_id=notification.organization_id,
-            contract_id=notification.contract_id,
-            kind=notification.kind,
-            title=notification.title,
-            message=notification.message,
-            action_url=notification.action_url,
-            read_at=notification.read_at,
-            created_at=notification.created_at,
-        )
+        return NotificationResponse.model_validate(notification, from_attributes=True)
 
     def list_audit_events(self, organization_id: str, user: User, limit: int = 100) -> list[PlatformAuditEvent]:
         self.workspace.membership(organization_id, user)
@@ -377,11 +364,7 @@ class GovernanceServiceMixin:
             actor.id: actor
             for actor in self.session.scalars(select(User).where(User.id.in_(actor_ids))).all()
         } if actor_ids else {}
-        contract_ids = {event.contract_id for event in period_events[:12] if event.contract_id}
-        activity_contracts = {
-            contract.id: contract
-            for contract in self.session.scalars(select(Contract).where(Contract.id.in_(contract_ids))).all()
-        } if contract_ids else {}
+        activity_contracts = {contract.id: contract for contract in contracts}
         recent_activity = [
             ReportActivityItem(
                 id=event.id,

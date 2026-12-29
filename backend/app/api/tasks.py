@@ -13,7 +13,6 @@ router = APIRouter()
 
 @router.get(
     "/organizations/{organization_id}/tasks",
-    response_model=list[TaskResponse],
     tags=["tasks"],
 )
 def list_tasks(
@@ -42,7 +41,6 @@ def list_tasks(
 
 @router.post(
     "/organizations/{organization_id}/tasks",
-    response_model=TaskResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["tasks"],
 )
@@ -58,7 +56,6 @@ def create_task(
 
 @router.patch(
     "/organizations/{organization_id}/tasks/{task_id}",
-    response_model=TaskResponse,
     tags=["tasks"],
 )
 def update_task(

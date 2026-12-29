@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ApiError, api } from "@/lib/api";
-import type { RiskFinding } from "@/lib/types";
+import type { ContractQuestionAnswer, RiskFinding } from "@/lib/types";
 import { asText, formatDate, formatRelativeDate, severity, titleCase } from "@/lib/utils";
 import { PageError, PageLoading } from "./page-states";
 import { TaskComposer } from "./task-composer";
@@ -122,7 +122,7 @@ export function ContractDetail({ contractId }: { contractId: string }) {
   const tasksQuery = useTaskPage(organizationId, { contract_id: contractId });
   const activityQuery = useQuery({ queryKey: ["contract-activity", organizationId, contractId], queryFn: () => api.contractActivity(organizationId, contractId), enabled: Boolean(organizationId) && tab === "activity" });
   const deleteMutation = useMutation({ mutationFn: () => api.deleteContract(organizationId, contractId), onSuccess: async () => { await Promise.all(["contracts", "tasks", "lifecycle", "overview", "workspace-search", "calendar-grid"].map((root) => queryClient.invalidateQueries({ queryKey: [root, organizationId] }))); router.replace("/contracts"); } });
-  const questionMutation = useQuestionStream<Awaited<ReturnType<typeof api.askContract>>>(`/organizations/${organizationId}/contracts/${contractId}/questions`, isDemo);
+  const questionMutation = useQuestionStream<ContractQuestionAnswer>(`/organizations/${organizationId}/contracts/${contractId}/questions`, isDemo);
   const contract = contractQuery.data;
   const review = reviewQuery.data;
   const analysis = review?.analysis;

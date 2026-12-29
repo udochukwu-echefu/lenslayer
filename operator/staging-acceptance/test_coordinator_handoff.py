@@ -1,6 +1,5 @@
 """Offline wrapper tests. All gcloud/DB/provider boundaries are injected fakes."""
 from contextlib import redirect_stdout
-from datetime import datetime, timezone
 import hashlib
 import importlib.util
 import io

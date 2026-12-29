@@ -24,8 +24,8 @@ EVENT_BASE = "https://www.googleapis.com/calendar/v3/calendars/"
 
 
 class ConnectorError(Exception):
-    def __init__(self, code: str, *, uncertain: bool = False):
-        self.code, self.uncertain = code, uncertain
+    def __init__(self, code: str):
+        self.code = code
         super().__init__(code)
 
 
@@ -74,10 +74,10 @@ class GoogleCalendarHTTP:
         started = time.monotonic()
         chunks, size = [], 0
         with self.client.stream(method, url, **kwargs) as response:
-            for chunk in response.iter_bytes(chunk_size=8192):
+            for chunk in response.iter_bytes():
                 size += len(chunk)
                 if size > 65536 or time.monotonic() - started > self.settings.connector_http_timeout_seconds * 4:
-                    raise ConnectorError("provider_response_invalid", uncertain=True)
+                    raise ConnectorError("provider_response_invalid")
                 chunks.append(chunk)
             return httpx.Response(response.status_code, content=b"".join(chunks), request=response.request)
 
@@ -130,17 +130,17 @@ class GoogleCalendarHTTP:
             if response.status_code == 404:
                 return None
             if response.status_code == 401:
-                raise ConnectorError("access_token_rejected", uncertain=True)
+                raise ConnectorError("access_token_rejected")
             if response.status_code != 200:
-                raise ConnectorError("provider_read_failed", uncertain=True)
+                raise ConnectorError("provider_read_failed")
             event = response.json()
             if not isinstance(event, dict):
-                raise ConnectorError("provider_response_invalid", uncertain=True)
+                raise ConnectorError("provider_response_invalid")
             return event
         except httpx.HTTPError:
-            raise ConnectorError("provider_read_failed", uncertain=True) from None
+            raise ConnectorError("provider_read_failed") from None
         except ValueError:
-            raise ConnectorError("provider_response_invalid", uncertain=True) from None
+            raise ConnectorError("provider_response_invalid") from None
 
     def create_and_read(self, calendar_id, body, token, *, reconcile_only=False, before_write=None, completion_check=None):
         verify = completion_check or self.verify
@@ -149,7 +149,7 @@ class GoogleCalendarHTTP:
             return verify(existing, body)
         if reconcile_only:
             # 404 can mean no access or eventual consistency, not proof of no write.
-            raise ConnectorError("unknown_outcome", uncertain=True)
+            raise ConnectorError("unknown_outcome")
         if before_write is not None:
             before_write()
         try:
@@ -166,7 +166,7 @@ class GoogleCalendarHTTP:
             pass
         actual = self.get_event(calendar_id, body["id"], token)
         if actual is None:
-            raise ConnectorError("unknown_outcome", uncertain=True)
+            raise ConnectorError("unknown_outcome")
         return verify(actual, body)
 
     @staticmethod

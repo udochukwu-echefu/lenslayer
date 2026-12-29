@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from ..config import Settings
 from ..document_intelligence import ReviewWorkflow, build_review_workflow
-from ..email_delivery import queue_email
-from ..models import Notification, PlatformAuditEvent, User
+from ..email_delivery import enqueue_notification
+from ..models import PlatformAuditEvent
 from ..object_storage import ObjectStore
 from .common import json_dump
 from .interfaces import DomainDependencies
@@ -40,10 +40,6 @@ class ServiceBase:
             self._review_workflow = build_review_workflow()
         return self._review_workflow
 
-    @review_workflow.setter
-    def review_workflow(self, value: ReviewWorkflow | None) -> None:
-        self._review_workflow = value
-
     def _notify(
         self,
         organization_id: str,
@@ -54,27 +50,10 @@ class ServiceBase:
         message: str,
         action_url: str,
     ) -> None:
-        notification = Notification(
-            organization_id=organization_id,
-            user_id=user_id,
-            contract_id=contract_id,
-            kind=kind,
-            title=title,
-            message=message,
-            action_url=action_url,
-        )
-        self.session.add(notification)
-        recipient = self.session.get(User, user_id)
-        queue_email(
-            self.session,
-            self.settings,
-            organization_id=organization_id,
-            user_id=user_id,
-            recipient=recipient.email if recipient else "",
-            kind=kind,
-            subject=title,
-            message=message,
-            action_url=action_url,
+        enqueue_notification(
+            self.session, self.settings, organization_id=organization_id,
+            user_id=user_id, contract_id=contract_id, kind=kind,
+            title=title, message=message, action_url=action_url,
         )
 
     def _audit(

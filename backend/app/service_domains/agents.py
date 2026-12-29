@@ -13,14 +13,14 @@ import secrets
 from datetime import timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, select, update
 
 from ..agent_models import AgentAction, AgentEvidence, AgentInputRequest, AgentPrincipal, AgentRun, AgentRunEvent
 from ..agent_schemas import (
     AgentActionCreate, AgentActionResponse, AgentCreate, AgentCreatedResponse,
     AgentEventResponse, AgentResponse, AgentRunCreate, AgentRunResponse,
     ApprovalDecision, EvidenceRequest, EvidenceResponse, TaskActionInput, ToolResponse,
-    CalendarActionInput, InputRequestCreate, InputRequestResponse, InputSupply, WorkflowCreate,
+    CalendarActionInput, InputRequestCreate, InputRequestResponse, InputSupply,
 )
 from ..agent_tools import TOOLS, conditions, get_tool, selected_condition
 from ..agent_resources import CalendarResource
@@ -50,8 +50,7 @@ class AgentsServiceMixin:
         ).rowcount
         if not changed:
             raise HTTPException(status_code=404, detail="Agent not found.")
-        agent = self.session.get(AgentPrincipal, agent_id, populate_existing=True)
-        return agent
+        return self.session.get(AgentPrincipal, agent_id, populate_existing=True)
 
     def _lock_run(self, run_id: str) -> AgentRun:
         changed = self.session.execute(
@@ -203,8 +202,6 @@ class AgentsServiceMixin:
         request_input = payload.model_dump(mode="json")
         if not request_input.get("calendar_targets"):
             request_input.pop("calendar_targets", None)
-        if not request_input.get("context_ids"):
-            request_input.pop("context_ids", None)
         serialized = canonical_json(request_input)
         request_hash = digest(serialized)
         existing = self.session.scalar(select(AgentRun).where(
@@ -263,14 +260,16 @@ class AgentsServiceMixin:
         self.session.commit() if commit else self.session.flush()
         return run
 
+    def _scoped_agent_runs(self, agent, organization_id, user):
+        query = select(AgentRun)
+        if agent is not None:
+            return query.where(AgentRun.agent_id == agent.id, AgentRun.organization_id == agent.organization_id)
+        self.workspace.membership(organization_id, user)
+        return query.where(AgentRun.organization_id == organization_id)
+
     def get_agent_run(self, run_id: str, *, agent: AgentPrincipal | None = None,
                       organization_id: str | None = None, user: User | None = None) -> AgentRun:
-        query = select(AgentRun).where(AgentRun.id == run_id)
-        if agent is not None:
-            query = query.where(AgentRun.agent_id == agent.id, AgentRun.organization_id == agent.organization_id)
-        else:
-            self.workspace.membership(organization_id, user)
-            query = query.where(AgentRun.organization_id == organization_id)
+        query = self._scoped_agent_runs(agent, organization_id, user).where(AgentRun.id == run_id)
         run = self.session.scalar(query)
         if run is None:
             raise HTTPException(status_code=404, detail="Run not found.")
@@ -278,12 +277,7 @@ class AgentsServiceMixin:
 
     def list_agent_runs(self, *, agent: AgentPrincipal | None = None,
                         organization_id: str | None = None, user: User | None = None, limit: int = 50) -> list[AgentRun]:
-        query = select(AgentRun)
-        if agent is not None:
-            query = query.where(AgentRun.agent_id == agent.id, AgentRun.organization_id == agent.organization_id)
-        else:
-            self.workspace.membership(organization_id, user)
-            query = query.where(AgentRun.organization_id == organization_id)
+        query = self._scoped_agent_runs(agent, organization_id, user)
         return list(self.session.scalars(query.order_by(AgentRun.created_at.desc(), AgentRun.id).limit(limit)).all())
 
     @staticmethod

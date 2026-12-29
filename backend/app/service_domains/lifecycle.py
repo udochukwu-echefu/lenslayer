@@ -91,10 +91,14 @@ class LifecycleServiceMixin:
             select(LifecycleItem).where(
                 LifecycleItem.id == item_id,
                 LifecycleItem.organization_id == organization_id,
-            ).with_for_update()
+            ).with_for_update().execution_options(populate_existing=True)
         )
         if item is None:
             raise HTTPException(status_code=404, detail="Lifecycle item not found.")
+        if item.status == "completed" and item.recurrence != "none" and (
+            changes.get("status") not in (None, item.status) or changes.get("recurrence") not in (None, item.recurrence)
+        ):
+            raise HTTPException(409, "Edit the next occurrence of this completed recurring item.")
         if changes.get("due_at") is not None and aware(changes["due_at"]) != aware(item.due_at):
             # A rescheduled deadline needs its own reminders and escalation.
             item.last_notified_at = None

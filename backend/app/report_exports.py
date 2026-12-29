@@ -128,7 +128,7 @@ def build_docx_report(analysis, source_name, context, notes=""):
 
 
 def build_pdf_report(analysis, source_name, context, notes=""):
-    from reportlab.lib import colors
+    from html import escape
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.lib.units import mm
@@ -137,19 +137,22 @@ def build_pdf_report(analysis, source_name, context, notes=""):
     output = BytesIO()
     styles = getSampleStyleSheet()
     doc = SimpleDocTemplate(output, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm)
-    story = [Paragraph(_value(analysis.get("title") or analysis.get("contract_type"), "Contract review"), styles["Title"])]
+    def pdf_value(value, fallback="Not identified"):
+        return escape(_value(value, fallback))
+
+    story = [Paragraph(pdf_value(analysis.get("title") or analysis.get("contract_type"), "Contract review"), styles["Title"])]
     story.append(Paragraph("LensLayer provides education and first-pass triage, not legal advice.", styles["Italic"]))
     story.append(Spacer(1, 8))
-    story.append(Paragraph(f"Source: {_value(source_name)}<br/>Reviewing as: {_value(context.get('party_role'))}<br/>Governing law: {_value(analysis.get('governing_law'))}", styles["BodyText"]))
-    story.extend([Spacer(1, 10), Paragraph("Executive summary", styles["Heading1"]), Paragraph(_value(analysis.get("executive_summary")), styles["BodyText"])])
+    story.append(Paragraph(f"Source: {pdf_value(source_name)}<br/>Reviewing as: {pdf_value(context.get('party_role'))}<br/>Governing law: {pdf_value(analysis.get('governing_law'))}", styles["BodyText"]))
+    story.extend([Spacer(1, 10), Paragraph("Executive summary", styles["Heading1"]), Paragraph(pdf_value(analysis.get("executive_summary")), styles["BodyText"])])
     story.append(Paragraph("Priority risks", styles["Heading1"]))
     for risk in analysis.get("risk_assessment", []):
-        story.append(Paragraph(f"{_value(risk.get('title'))} · {_value(risk.get('risk_level'))}", styles["Heading2"]))
-        story.append(Paragraph(_value(risk.get("explanation")), styles["BodyText"]))
-        story.append(Paragraph(f"Next step: {_value(risk.get('recommendation'))}", styles["BodyText"]))
-        story.append(Paragraph(f"Evidence: {_value(risk.get('citation'))} — {_value(risk.get('quote'))}", styles["BodyText"]))
+        story.append(Paragraph(f"{pdf_value(risk.get('title'))} · {pdf_value(risk.get('risk_level'))}", styles["Heading2"]))
+        story.append(Paragraph(pdf_value(risk.get("explanation")), styles["BodyText"]))
+        story.append(Paragraph(f"Next step: {pdf_value(risk.get('recommendation'))}", styles["BodyText"]))
+        story.append(Paragraph(f"Evidence: {pdf_value(risk.get('citation'))} — {pdf_value(risk.get('quote'))}", styles["BodyText"]))
     if notes.strip():
-        story.extend([Paragraph("Review notes", styles["Heading1"]), Paragraph(notes.strip(), styles["BodyText"])])
+        story.extend([Paragraph("Review notes", styles["Heading1"]), Paragraph(escape(notes.strip()), styles["BodyText"])])
     doc.build(story)
     return output.getvalue()
 

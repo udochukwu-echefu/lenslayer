@@ -19,7 +19,6 @@ router = APIRouter()
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/comments",
-    response_model=list[ContractCommentResponse],
     tags=["collaboration"],
 )
 def list_contract_comments(
@@ -36,7 +35,6 @@ def list_contract_comments(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/comments",
-    response_model=ContractCommentResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["collaboration"],
 )
@@ -59,7 +57,6 @@ def create_contract_comment(
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/decisions",
-    response_model=list[ContractDecisionResponse],
     tags=["collaboration"],
 )
 def list_contract_decisions(
@@ -76,7 +73,6 @@ def list_contract_decisions(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/decisions",
-    response_model=ContractDecisionResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["collaboration"],
 )
@@ -98,7 +94,6 @@ def create_contract_decision(
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/approvals",
-    response_model=list[ApprovalRequestResponse],
     tags=["approvals"],
 )
 def list_approval_requests(
@@ -115,7 +110,6 @@ def list_approval_requests(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/approvals",
-    response_model=ApprovalRequestResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["approvals"],
 )
@@ -137,7 +131,6 @@ def create_approval_request(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/approvals/{approval_id}/decision",
-    response_model=ApprovalRequestResponse,
     tags=["approvals"],
 )
 def decide_approval_request(

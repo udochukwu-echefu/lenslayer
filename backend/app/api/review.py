@@ -11,7 +11,6 @@ router = APIRouter()
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/review",
-    response_model=ReviewResponse,
     tags=["reviews"],
 )
 def get_review(
@@ -43,7 +42,6 @@ def counsel_handoff(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/questions",
-    response_model=ContractQuestionResponse,
     tags=["reviews"],
 )
 def answer_contract_question(

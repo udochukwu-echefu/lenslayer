@@ -5,16 +5,16 @@ publishes. It reads local bundles/Git state and fixed canonical GitHub GET
 resources through the owner's existing managed `gh` session. No token extraction,
 App/PAT fallback, new permission or offline CLI acceptance option exists.
 
-## Coordinator reads now
+## Verify the release candidate
 
-Run these read-only commands in the approved coordinator session, not by exporting
-credentials to this isolated agent. Save results with observation times. The
-supplied historical boundary is c926f1968bbffc48d27c1231554acf40a9aa9472 /
-CI 38729026621 success / PR #5 draft and open. It does not qualify this new delta.
+Set `PR_NUMBER` and `CI_RUN_ID` to the candidate pull request and its successful
+test run. Set `VERSION` to the exact stable version in `sdk/package.json` at
+the reviewed commit. Use the approved coordinator session and record the
+observation time of each check. Keep credentials in the managed session.
 
 ```sh
-gh pr view 5 --repo udochukwu-echefu/lenslayer --json state,isDraft,headRefOid,baseRefName,mergeStateStatus,reviewDecision,statusCheckRollup,url
-gh run view 38729026621 --repo udochukwu-echefu/lenslayer --json headSha,status,conclusion,url
+gh pr view "$PR_NUMBER" --repo udochukwu-echefu/lenslayer --json state,isDraft,headRefOid,baseRefName,mergeStateStatus,reviewDecision,statusCheckRollup,url
+gh run view "$CI_RUN_ID" --repo udochukwu-echefu/lenslayer --json headSha,status,conclusion,url
 gh api --hostname github.com --method GET repos/udochukwu-echefu/lenslayer/git/ref/heads/main
 gh api --hostname github.com --method GET repos/udochukwu-echefu/lenslayer/branches/main/protection
 gh api --hostname github.com --method GET repos/udochukwu-echefu/lenslayer/environments/sdk-npm
@@ -65,7 +65,7 @@ or substitute the earlier 4.1.0/4.1.1 local test archive.
 From a clean checkout of **that exact main commit**, including this reviewed tool:
 
 ```sh
-node sdk/scripts/release-preflight.mjs review "$REVIEW_DIR" 0.1.0 "$TARBALL_SHA256" "$REVIEW_RUN_ID" "$REVIEW_RUN_ATTEMPT" "$MAIN_SHA" > "$EVIDENCE_DIR/review-preflight.json"
+node sdk/scripts/release-preflight.mjs review "$REVIEW_DIR" "$VERSION" "$TARBALL_SHA256" "$REVIEW_RUN_ID" "$REVIEW_RUN_ATTEMPT" "$MAIN_SHA" > "$EVIDENCE_DIR/review-preflight.json"
 ```
 
 This binds the supplied main SHA, approved hash, canonical successful public-main
@@ -93,7 +93,7 @@ Install only the exact SDK lockfile with `npm ci --ignore-scripts --no-audit
 Then, with absolute `HANDOFF_DIR` and unchanged source/review bytes:
 
 ```sh
-node sdk/scripts/release-preflight.mjs bootstrap "$REVIEW_DIR" "$HANDOFF_DIR" 0.1.0 "$TARBALL_SHA256" "$REVIEW_RUN_ID" "$REVIEW_RUN_ATTEMPT" "$SIGNING_RUN_ID" 1 "$MAIN_SHA" > "$EVIDENCE_DIR/bootstrap-preflight.json"
+node sdk/scripts/release-preflight.mjs bootstrap "$REVIEW_DIR" "$HANDOFF_DIR" "$VERSION" "$TARBALL_SHA256" "$REVIEW_RUN_ID" "$REVIEW_RUN_ATTEMPT" "$SIGNING_RUN_ID" 1 "$MAIN_SHA" > "$EVIDENCE_DIR/bootstrap-preflight.json"
 ```
 
 This requires all four handoff review files to hash-identically match the

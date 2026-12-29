@@ -35,10 +35,10 @@ export function createAgentServer(client: LensLayerClient, log: (event: { tool: 
   ];
   async function allowed(signal: AbortSignal) {
     const grants = await client.tools({ signal }); // Fresh for discovery AND calls; revocation fails closed.
-    const names = new Set(grants.filter((t) => t.version === "1" && ["documents.retrieve", "workspace.tasks.create", "google_calendar.events.create", "context.retrieve", "workspace.context_tasks.create"].includes(t.name)).map((t) => t.name));
-    const taskAllowed = both.every((name) => names.has(name as never));
+    const names = new Set<string>(grants.filter((t) => t.version === "1" && ["documents.retrieve", "workspace.tasks.create", "google_calendar.events.create", "context.retrieve", "workspace.context_tasks.create"].includes(t.name)).map((t) => t.name));
+    const taskAllowed = both.every((name) => names.has(name));
     const calendarAllowed = names.has("google_calendar.events.create");
-    return names.size ? operations.filter((o) => o.requires.every((r) => names.has(r as never)) && (o.name !== "workflows.create" || taskAllowed || calendarAllowed)).map((o) => o.name === "workflows.create" ? { ...o, schema: workflowInputFor(taskAllowed, calendarAllowed, names.has("documents.retrieve")) } : o) : [];
+    return names.size ? operations.filter((o) => o.requires.every((r) => names.has(r)) && (o.name !== "workflows.create" || taskAllowed || calendarAllowed)).map((o) => o.name === "workflows.create" ? { ...o, schema: workflowInputFor(taskAllowed, calendarAllowed, names.has("documents.retrieve")) } : o) : [];
   }
   server.setRequestHandler("tools/list", async (_request, ctx) => {
     try {

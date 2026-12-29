@@ -114,6 +114,17 @@ LIMIT 2
 """
 
 
+def begin_read_only(cursor):
+    cursor.execute("BEGIN READ ONLY")
+    cursor.execute("SHOW transaction_read_only")
+    need(cursor.fetchone() == ("on",))
+    # Neon transaction pooling rejects these libpq startup options.
+    # Apply bounds inside the verified read-only transaction instead.
+    cursor.execute("SET LOCAL statement_timeout = '5s'")
+    cursor.execute("SET LOCAL lock_timeout = '2s'")
+    cursor.execute("SET LOCAL idle_in_transaction_session_timeout = '10s'")
+
+
 def read_principal(db_url, token, org, started_at, *, connect=None):
     # Even an empty libpq service name triggers service-file lookup. Omit it and
     # reject ambient service selection instead of reading an owner's service file.
@@ -126,14 +137,7 @@ def read_principal(db_url, token, org, started_at, *, connect=None):
         passfile="/dev/null")
     try:
         with connection.cursor() as cursor:
-            cursor.execute("BEGIN READ ONLY")
-            cursor.execute("SHOW transaction_read_only")
-            need(cursor.fetchone() == ("on",))
-            # Neon transaction pooling rejects these libpq startup options.
-            # Apply bounds inside the verified read-only transaction instead.
-            cursor.execute("SET LOCAL statement_timeout = '5s'")
-            cursor.execute("SET LOCAL lock_timeout = '2s'")
-            cursor.execute("SET LOCAL idle_in_transaction_session_timeout = '10s'")
+            begin_read_only(cursor)
             cursor.execute(SCOPE_SQL, (digest, org, datetime.fromtimestamp(started_at, timezone.utc)))
             rows = cursor.fetchall()
             need(len(rows) == 1 and len(rows[0]) == 1)
@@ -232,6 +236,17 @@ def observer_record(raw, principal, baseline):
             "sdk_source_sha256": hashes, "owner_revocation_metadata_still_required": True}
 
 
+def close_child(child):
+    if child.poll() is None:
+        child.terminate()
+        try: child.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait(timeout=3)
+    if not child.stdin.closed: child.stdin.close()
+    child.stdout.close()
+
+
 def run_observer(envelope, args, started_at, sink, *, popen=subprocess.Popen):
     command = ["node", str(HERE / "sdk-revocation.mjs"), "--base-url", ORIGIN,
         "--org", args.org, "--context", args.context, "--assignee", args.assignee,
@@ -274,14 +289,7 @@ def run_observer(envelope, args, started_at, sink, *, popen=subprocess.Popen):
         envelope["token"] = ""
         envelope["principal"]["token_sha256"] = ""
         selector.close()
-        if child.poll() is None:
-            child.terminate()
-            try: child.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait(timeout=3)
-        if not child.stdin.closed: child.stdin.close()
-        child.stdout.close()
+        close_child(child)
 
 
 def sdk_handoff(args, sink, *, prompt=hidden_token, secret=fetch_secret, inspect=read_principal, observer=run_observer):
@@ -418,12 +426,7 @@ def read_inspector_fixture(db_url, org, *, connect=None):
         passfile="/dev/null")
     try:
         with connection.cursor() as cursor:
-            cursor.execute("BEGIN READ ONLY")
-            cursor.execute("SHOW transaction_read_only")
-            need(cursor.fetchone() == ("on",))
-            cursor.execute("SET LOCAL statement_timeout = '5s'")
-            cursor.execute("SET LOCAL lock_timeout = '2s'")
-            cursor.execute("SET LOCAL idle_in_transaction_session_timeout = '10s'")
+            begin_read_only(cursor)
             cursor.execute(INSPECTOR_SQL, (OLD_CONNECTION, ACTION, RUN, org))
             rows = cursor.fetchall()
             need(len(rows) == 1 and len(rows[0]) == 13)
@@ -489,14 +492,7 @@ def run_inspector(envelope, sink, *, popen=subprocess.Popen):
         envelope["token"] = ""
         payload = b""
         selector.close()
-        if child.poll() is None:
-            child.terminate()
-            try: child.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait(timeout=3)
-        if not child.stdin.closed: child.stdin.close()
-        child.stdout.close()
+        close_child(child)
 
 
 def inspector_handoff(args, sink, *, prompt=None, secret=fetch_secret, inspect=read_inspector_fixture, inspector=run_inspector):

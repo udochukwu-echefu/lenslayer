@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Check, Circle, Clock3, FileText, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useLocalDayStart } from "@/lib/workspace-query-hooks";
 import { api } from "@/lib/api";
 import type { TaskStatus, WorkflowTask } from "@/lib/types";
 import { dueAtEndOfDay, formatDate, titleCase } from "@/lib/utils";
@@ -13,20 +13,20 @@ import { useWorkspace } from "./workspace-provider";
 import { StatusBadge } from "./ui/status-badge";
 import { invalidateWorkspaceRecords } from "@/lib/invalidate-workspace-records";
 
-function dueState(task: WorkflowTask, now: number) {
+function dueState(task: WorkflowTask, dayStart: number) {
   if (!task.due_at || ["done", "cancelled"].includes(task.status)) return "";
   const due = dueAtEndOfDay(task.due_at);
   if (due === null) return "";
-  const endOfToday = new Date();
+  const endOfToday = new Date(dayStart);
   endOfToday.setHours(23, 59, 59, 999);
-  if (due < now) return "overdue";
+  if (due < dayStart) return "overdue";
   if (due <= endOfToday.getTime()) return "today";
   return "";
 }
 
 export function TaskList({ tasks, empty = "No actions match this view.", compact = false, table = false }: { tasks: WorkflowTask[]; empty?: string; compact?: boolean; table?: boolean }) {
   const { activeOrganization, canUpload } = useWorkspace();
-  const [now] = useState(() => Date.now());
+  const dayStart = useLocalDayStart();
   const organizationId = activeOrganization?.id ?? "";
   const queryClient = useQueryClient();
   const mutation = useMutation({
@@ -45,7 +45,7 @@ export function TaskList({ tasks, empty = "No actions match this view.", compact
         <colgroup><col className="assigned-actions-check-col" /><col /><col className="assigned-actions-owner-col" /><col className="assigned-actions-priority-col" /><col className="assigned-actions-status-col" /><col className="assigned-actions-due-col" /></colgroup>
         <thead><tr><th scope="col"><span className="sr-only">Complete</span></th><th scope="col">Task</th><th scope="col">Owner</th><th scope="col">Priority</th><th scope="col">Status</th><th scope="col">Due</th></tr></thead>
         <tbody>{tasks.map((task) => {
-          const due = dueState(task, now);
+          const due = dueState(task, dayStart);
           return <tr className={task.status === "done" ? "is-done" : ""} key={task.id}>
             <td className="assigned-action-check">{taskCheck(task)}</td>
             <td className="assigned-action-primary"><strong>{task.title}</strong><TaskSource task={task} /></td>
@@ -61,7 +61,7 @@ export function TaskList({ tasks, empty = "No actions match this view.", compact
   </div>;
 
   return <div className="task-list">{tasks.map((task) => {
-    const due = dueState(task, now);
+    const due = dueState(task, dayStart);
     return <article className={`task-row ${task.status === "done" ? "is-done" : ""}`} key={task.id}>
       {taskCheck(task)}
       <div className="task-primary"><strong>{task.title}</strong><div className="task-meta"><TaskSource task={task} /><span><UserRound size={12} />{task.assigned_to_name || "Unassigned"}</span></div></div>

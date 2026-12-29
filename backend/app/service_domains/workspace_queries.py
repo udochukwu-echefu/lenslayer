@@ -38,7 +38,7 @@ def statuses(value: str | None, allowed: set[str]):
     if not value:
         return None
     selected = set(value.split(","))
-    if not selected or not selected <= allowed:
+    if not selected <= allowed:
         raise HTTPException(422, "Unknown record status.")
     return sorted(selected)
 

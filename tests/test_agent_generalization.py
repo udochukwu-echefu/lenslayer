@@ -22,12 +22,12 @@ from sqlalchemy import select
 from backend.app import agent_wake, agent_worker_service
 from backend.app.agent_generalization_models import ContextEvidence, ContextRecord, ContextVersion, WorkflowGraph, WorkflowGraphNode
 from backend.app.agent_generalization_runtime import purge_expired_context, recover_workflow_graphs
-from backend.app.agent_models import AgentAction, AgentPrincipal, AgentRun
+from backend.app.agent_models import AgentAction, AgentRun
 from backend.app.agent_runtime import claim_next_agent_action, expire_agent_runs
 from backend.app.config import Settings
 from backend.app.database import Base, Database
 from backend.app.models import Membership, WorkflowTask, utcnow
-from backend.app.service_domains.agents import canonical_json, digest
+from backend.app.service_domains.agents import digest
 from backend.app.service_domains.common import aware
 from backend.app.services import PlatformService
 from backend.app.worker import run_worker

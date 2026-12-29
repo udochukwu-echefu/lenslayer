@@ -764,7 +764,7 @@ class PlatformApiTests(unittest.TestCase):
             self.assertIn(media_type, exported.headers["content-type"])
             self.assertIn("attachment;", exported.headers["content-disposition"])
 
-    def test_collaboration_approvals_secure_sharing_and_complete_activity(self):
+    def upload_with_reviewer(self):
         organization = self.create_organization()
         organization_id = organization["id"]
         reviewer_invite = self.invite(organization_id, "bob@example.com", "reviewer").json()
@@ -780,6 +780,10 @@ class PlatformApiTests(unittest.TestCase):
             retain_document="true",
         ).json()
         contract_id = created["contract"]["id"]
+        return organization_id, bob, contract_id
+
+    def test_collaboration_approvals_secure_sharing_and_complete_activity(self):
+        organization_id, bob, contract_id = self.upload_with_reviewer()
         report = {
             "title": "Supplier Agreement",
             "contract_type": "Services",
@@ -1085,21 +1089,7 @@ class PlatformApiTests(unittest.TestCase):
         self.assertIsNotNone(item["escalated_at"])
 
     def test_lifecycle_recurring_reminders_calendar_and_portfolio_questions(self):
-        organization = self.create_organization()
-        organization_id = organization["id"]
-        reviewer_invite = self.invite(organization_id, "bob@example.com", "reviewer").json()
-        self.assertEqual(self.accept(reviewer_invite["token"], self.bob).status_code, 200)
-        members = self.client.get(
-            f"/api/v1/organizations/{organization_id}/members",
-            headers=self.alice,
-        ).json()
-        bob = next(item for item in members if item["email"] == "bob@example.com")
-        created = self.upload_contract(
-            organization_id,
-            retain_source_text="true",
-            retain_document="true",
-        ).json()
-        contract_id = created["contract"]["id"]
+        organization_id, bob, contract_id = self.upload_with_reviewer()
         report = {
             "title": "Supplier Agreement",
             "contract_type": "Services",

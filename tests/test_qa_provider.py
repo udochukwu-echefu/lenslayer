@@ -2,7 +2,6 @@
 import asyncio
 import json
 import os
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 

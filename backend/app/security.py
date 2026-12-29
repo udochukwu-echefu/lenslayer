@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 import certifi
+import jwt
 from fastapi import HTTPException, Request, status
 
 from .config import Settings
@@ -19,12 +20,8 @@ class Principal:
 
 @lru_cache(maxsize=8)
 def _jwks_client(url: str):
-    try:
-        from jwt import PyJWKClient
-    except ImportError as exc:
-        raise RuntimeError("Install PyJWT[crypto] to use OIDC authentication.") from exc
     ssl_context = ssl.create_default_context(cafile=certifi.where())
-    return PyJWKClient(url, cache_keys=True, lifespan=3600, ssl_context=ssl_context)
+    return jwt.PyJWKClient(url, cache_keys=True, lifespan=3600, ssl_context=ssl_context)
 
 
 def _bearer_token(request: Request) -> str:
@@ -40,10 +37,6 @@ def _bearer_token(request: Request) -> str:
 
 
 def _oidc_principal(request: Request, settings: Settings) -> Principal:
-    try:
-        import jwt
-    except ImportError as exc:
-        raise RuntimeError("Install PyJWT[crypto] to use OIDC authentication.") from exc
 
     token = _bearer_token(request)
     try:
@@ -69,7 +62,7 @@ def _oidc_principal(request: Request, settings: Settings) -> Principal:
         raise HTTPException(status_code=401, detail="The access token has no email claim.")
     if settings.oidc_require_verified_email and claims.get(settings.oidc_email_verified_claim) is not True:
         raise HTTPException(status_code=403, detail="Verify your email address before using LensLayer.")
-    display_name = str(claims.get(settings.oidc_name_claim) or email or "User")
+    display_name = str(claims.get(settings.oidc_name_claim) or email)
     return Principal(subject=subject, email=email, display_name=display_name)
 
 

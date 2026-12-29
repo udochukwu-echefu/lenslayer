@@ -18,7 +18,7 @@ from .calendar_eligibility import require_calendar_pilot_user
 from .connector_models import CalendarCredential
 from .models import IntegrationConnection, Membership, utcnow
 from .service_domains.agents import TERMINAL_RUN_STATES, canonical_json, digest
-from .service_domains.common import aware, json_dump, json_load
+from .service_domains.common import aware, json_dump
 from .services import PlatformService
 
 
@@ -26,7 +26,7 @@ class CalendarLeaseLost(Exception):
     pass
 
 
-def _locked(database, settings, store, session, action_id, token):
+def _locked(settings, store, session, action_id, token):
     initial = session.get(AgentAction, action_id)
     if initial is None:
         raise CalendarLeaseLost()
@@ -66,7 +66,7 @@ def _authorize(service, agent, run, action, *, recovery=False):
     return payload, evidence, credential
 
 
-def event_intent(agent, run, action, payload, evidence):
+def event_intent(run, action, payload, evidence):
     provenance = {"lenslayer_organization": run.organization_id, "lenslayer_connection": payload.connection_id,
                   "lenslayer_calendar": digest(payload.calendar_id), "lenslayer_run": run.id,
                   "lenslayer_action": action.id, "lenslayer_input": action.input_sha256}
@@ -110,15 +110,15 @@ def process_calendar_action(database, settings, store, action_id, token):
     result, code, uncertain, had_dispatch = {}, "", False, False
     try:
         with database.session_factory() as session:
-            service, agent, run, action = _locked(database, settings, store, session, action_id, token)
+            service, agent, run, action = _locked(settings, store, session, action_id, token)
             had_dispatch = action.dispatch_started_at is not None
             payload, evidence, credential = _authorize(service, agent, run, action, recovery=had_dispatch)
             if action.attempts > settings.agent_action_max_attempts:
-                raise ConnectorError("retry_limit_exceeded", uncertain=had_dispatch)
-            body = event_intent(agent, run, action, payload, evidence)
+                raise ConnectorError("retry_limit_exceeded")
+            body = event_intent(run, action, payload, evidence)
             serialized = canonical_json(body)
             if action.dispatch_intent_json != "{}" and action.dispatch_intent_json != serialized:
-                raise ConnectorError("intent_binding_changed", uncertain=had_dispatch)
+                raise ConnectorError("intent_binding_changed")
             if action.dispatch_intent_json == "{}":
                 action.dispatch_intent_json = serialized
                 service._event(run, "action.intent_persisted", {"action_id": action.id, "event_id": body["id"]})
@@ -130,11 +130,11 @@ def process_calendar_action(database, settings, store, action_id, token):
         def before_write():
             nonlocal had_dispatch
             with database.session_factory() as session:
-                service, agent, run, action = _locked(database, settings, store, session, action_id, token)
+                service, agent, run, action = _locked(settings, store, session, action_id, token)
                 current, evidence, credential = _authorize(service, agent, run, action)
                 if action.dispatch_started_at is not None:
                     raise CalendarLeaseLost()
-                if canonical_json(event_intent(agent, run, action, current, evidence)) != action.dispatch_intent_json:
+                if canonical_json(event_intent(run, action, current, evidence)) != action.dispatch_intent_json:
                     raise ConnectorError("intent_binding_changed")
                 action.dispatch_started_at = utcnow()
                 service._event(run, "action.dispatched", {"action_id": action.id, "event_id": body["id"]})
@@ -180,7 +180,7 @@ def process_calendar_action(database, settings, store, action_id, token):
 
     with database.session_factory() as session:
         try:
-            service, agent, run, action = _locked(database, settings, store, session, action_id, token)
+            service, agent, run, action = _locked(settings, store, session, action_id, token)
             # Even a verified remote object is not authorized run success if the
             # policy/deadline/source/approval was revoked during the network call.
             policy_valid = True

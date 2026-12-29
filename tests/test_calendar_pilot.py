@@ -182,6 +182,18 @@ class CalendarPilotWorkflowTests(unittest.TestCase):
         self.assertFalse(f.process(claim_next_agent_action(f.database, f.settings)))
         self.assertEqual(f.fake.posts, 0)
 
+    def assert_get_only_reconciliation(self, run, action):
+        f = self.f
+        f.settings.google_calendar_pilot_user_ids = ""
+        f.fake.unreadable_after_write = False
+        response = f.client.post(f.base + f"/agent-runs/{run['id']}/actions/{action['id']}/reconcile", headers=f.alice)
+        self.assertEqual(response.status_code, 202, response.text)
+        before = len(f.fake.calls)
+        self.assertFalse(f.process(claim_next_agent_action(f.database, f.settings)))
+        self.assertTrue(f.fake.calls[before:])
+        self.assertTrue(all(method == "GET" for method, _ in f.fake.calls[before:]))
+        self.assertEqual(f.fake.posts, 1)
+
     def test_reconciliation_remains_get_only_after_creator_and_actor_removed(self):
         f = self.f
         _, _, headers, run, _, payload = f.calendar_workflow(approval=True)
@@ -189,14 +201,7 @@ class CalendarPilotWorkflowTests(unittest.TestCase):
         self.assertEqual(f.approve(run["id"], action["id"]).status_code, 200)
         f.fake.unreadable_after_write = True
         self.assertFalse(f.process(claim_next_agent_action(f.database, f.settings)))
-        f.settings.google_calendar_pilot_user_ids = ""
-        f.fake.unreadable_after_write = False
-        response = f.client.post(f.base + f"/agent-runs/{run['id']}/actions/{action['id']}/reconcile", headers=f.alice)
-        self.assertEqual(response.status_code, 202, response.text)
-        before = len(f.fake.calls)
-        self.assertFalse(f.process(claim_next_agent_action(f.database, f.settings)))
-        self.assertTrue(all(method == "GET" for method, _ in f.fake.calls[before:]))
-        self.assertEqual(f.fake.posts, 1)
+        self.assert_get_only_reconciliation(run, action)
         with f.database.session_factory() as session:
             row = session.get(AgentAction, action["id"])
             self.assertEqual(row.error_code, "partial_effect")
@@ -209,14 +214,7 @@ class CalendarPilotWorkflowTests(unittest.TestCase):
         f.fake.unreadable_after_write = True
         self.assertFalse(f.process(claim_next_agent_action(f.database, f.settings)))
         f.settings.google_calendar_pilot_enabled = True
-        f.settings.google_calendar_pilot_user_ids = ""
-        f.fake.unreadable_after_write = False
-        response = f.client.post(f.base + f"/agent-runs/{run['id']}/actions/{action['id']}/reconcile", headers=f.alice)
-        self.assertEqual(response.status_code, 202, response.text)
-        before = len(f.fake.calls)
-        self.assertFalse(f.process(claim_next_agent_action(f.database, f.settings)))
-        self.assertTrue(all(method == "GET" for method, _ in f.fake.calls[before:]))
-        self.assertEqual(f.fake.posts, 1)
+        self.assert_get_only_reconciliation(run, action)
 
     def test_disconnect_available_for_nonpilot_admin_with_malformed_allowlist(self):
         f = self.f

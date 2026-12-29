@@ -6,7 +6,9 @@ import secrets
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
+from ..webhook_delivery import enqueue_webhook_deliveries
 from ..models import (
     Contract,
     DocumentAsset,
@@ -130,7 +132,11 @@ class IntegrationsServiceMixin:
             settings_json=json_dump(settings),
         )
         self.session.add(connection)
-        self.session.flush()
+        try:
+            self.session.flush()
+        except IntegrityError as exc:
+            self.session.rollback()
+            raise HTTPException(409, "This integration account is already connected.") from exc
         self._audit(
             organization_id,
             user.id,
@@ -225,6 +231,45 @@ class IntegrationsServiceMixin:
         )
         if existing is not None:
             raise HTTPException(status_code=409, detail="This source document has already been imported.")
+        import_record = IntegrationImport(
+            organization_id=organization_id,
+            connection_id=connection.id if connection else None,
+            imported_by_user_id=user.id,
+            provider=provider,
+            source_type=source_type,
+            external_id=stable_external_id,
+            source_url=source_url.strip()[:1024],
+            title=title.strip()[:512],
+            original_name=safe_filename(original_name),
+            content_type=content_type or "application/octet-stream",
+            size_bytes=len(data),
+            status="queued",
+            metadata_json=json_dump(metadata or {}),
+        )
+
+        def stage_import(contract: Contract, asset: DocumentAsset) -> None:
+            import_record.contract_id = contract.id
+            import_record.title = import_record.title or contract.title
+            import_record.sha256 = asset.sha256
+            self.session.add(import_record)
+            try:
+                self.session.flush()
+            except IntegrityError as exc:
+                raise HTTPException(409, "This source document has already been imported.") from exc
+            self._audit(
+                organization_id,
+                user.id,
+                "integration.import_created",
+                contract.id,
+                {
+                    "import_id": import_record.id,
+                    "provider": provider,
+                    "source_type": source_type,
+                    "external_id": stable_external_id,
+                },
+            )
+            self._notify_import(contract, provider)
+
         contract, asset, job = self.contracts.create_contract(
             organization_id,
             user,
@@ -245,43 +290,9 @@ class IntegrationsServiceMixin:
             retain_document=retain_document,
             retain_source_text=retain_source_text,
             retention_days=retention_days,
+            before_store=stage_import,
         )
-        import_record = IntegrationImport(
-            organization_id=organization_id,
-            connection_id=connection.id if connection else None,
-            contract_id=contract.id,
-            imported_by_user_id=user.id,
-            provider=provider,
-            source_type=source_type,
-            external_id=stable_external_id,
-            source_url=source_url.strip()[:1024],
-            title=(title or contract.title).strip()[:512],
-            original_name=safe_filename(original_name),
-            content_type=content_type or "application/octet-stream",
-            size_bytes=len(data),
-            sha256=asset.sha256,
-            status="queued",
-            metadata_json=json_dump(metadata or {}),
-        )
-        self.session.add(import_record)
-        self._audit(
-            organization_id,
-            user.id,
-            "integration.import_created",
-            contract.id,
-            {
-                "import_id": import_record.id,
-                "provider": provider,
-                "source_type": source_type,
-                "external_id": stable_external_id,
-            },
-        )
-        self._notify_import(contract, provider)
-        self.session.commit()
         self.session.refresh(import_record)
-        self.session.refresh(contract)
-        self.session.refresh(asset)
-        self.session.refresh(job)
         return import_record, contract, asset, job
 
     def list_integration_imports(
@@ -513,25 +524,7 @@ class IntegrationsServiceMixin:
         contract_id: str | None,
         payload: dict[str, Any],
     ) -> None:
-        subscriptions = self.session.scalars(
-            select(WebhookSubscription).where(
-                WebhookSubscription.organization_id == organization_id,
-                WebhookSubscription.status == "active",
-            )
-        ).all()
-        for subscription in subscriptions:
-            if event_type not in set(json_load(subscription.events_json, [])):
-                continue
-            self.session.add(
-                WebhookDelivery(
-                    organization_id=organization_id,
-                    subscription_id=subscription.id,
-                    contract_id=contract_id,
-                    event_type=event_type,
-                    payload_json=json_dump({"event": event_type, "data": payload}),
-                    status="pending",
-                )
-            )
+        enqueue_webhook_deliveries(self.session, organization_id, event_type, contract_id, payload)
 
     @staticmethod
     def integration_connection_response(connection: IntegrationConnection) -> IntegrationConnectionResponse:

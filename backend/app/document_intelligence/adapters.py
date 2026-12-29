@@ -124,7 +124,7 @@ class DeterministicVersionComparator:
         }
 
 
-class RetainedTextQuestionAnswerer:
+class _QuestionAnswerer:
     def __init__(
         self,
         model_factory: Callable[[], Any] | None = None,
@@ -137,11 +137,13 @@ class RetainedTextQuestionAnswerer:
         from .analysis import get_qa_llm
         return self._model_factory() if self._model_factory else get_qa_llm()
 
-    def answer(self, source_text, question, review_context=None):
-        return complete(self, self.prepare(source_text, question, review_context))
-
     def stream(self, prepared):
         return stream(self, prepared)
+
+
+class RetainedTextQuestionAnswerer(_QuestionAnswerer):
+    def answer(self, source_text, question, review_context=None):
+        return complete(self, self.prepare(source_text, question, review_context))
 
     def prepare(
         self,
@@ -193,24 +195,9 @@ class RetainedTextQuestionAnswerer:
         return PreparedAnswer(QAResult(answer=answer, sources=sources, generated_by=generated_by), prompt)
 
 
-class PortfolioEvidenceQuestionAnswerer:
-    def __init__(
-        self,
-        model_factory: Callable[[], Any] | None = None,
-        model_enabled: Callable[[], bool] | None = None,
-    ):
-        self._model_factory = model_factory
-        self._model_enabled = model_enabled or (lambda: bool(os.environ.get("GROQ_API_KEY")))
-
-    def model(self):
-        from .analysis import get_qa_llm
-        return self._model_factory() if self._model_factory else get_qa_llm()
-
+class PortfolioEvidenceQuestionAnswerer(_QuestionAnswerer):
     def answer(self, documents: Sequence[PortfolioDocument], question: str) -> QAResult:
         return complete(self, self.prepare(documents, question))
-
-    def stream(self, prepared):
-        return stream(self, prepared)
 
     def prepare(self, documents: Sequence[PortfolioDocument], question: str) -> PreparedAnswer:
         tokens = _question_tokens(question)

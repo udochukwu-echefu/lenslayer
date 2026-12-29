@@ -92,16 +92,7 @@ class SharingServiceMixin:
 
     @staticmethod
     def external_share_response(share: ExternalShare) -> ExternalShareResponse:
-        return ExternalShareResponse(
-            id=share.id,
-            label=share.label,
-            include_evidence=share.include_evidence,
-            expires_at=share.expires_at,
-            revoked_at=share.revoked_at,
-            last_viewed_at=share.last_viewed_at,
-            view_count=share.view_count,
-            created_at=share.created_at,
-        )
+        return ExternalShareResponse.model_validate(share, from_attributes=True)
 
     def shared_contract(self, token: str) -> tuple[ExternalShare, Contract, dict[str, Any]]:
         share = self.session.scalar(

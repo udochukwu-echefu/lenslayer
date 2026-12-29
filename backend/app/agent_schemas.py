@@ -213,7 +213,6 @@ class TaskActionInput(StrictInput):
 
 class CalendarActionInput(CalendarSuccessCondition):
     # No caller-controlled event ID, attendees, recurrence, or provider options.
-    type: Literal["calendar_event_created"] = "calendar_event_created"
     condition_id: Identifier | None = None
     description: str = Field(default="", max_length=4000)
     contract_id: Identifier | None = None

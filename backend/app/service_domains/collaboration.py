@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import joinedload
 
 from ..models import ApprovalRequest, ContractComment, ContractDecision, Membership, User, utcnow
@@ -247,7 +247,7 @@ class CollaborationServiceMixin:
         user: User,
         payload: dict[str, Any],
     ) -> ApprovalRequest:
-        self.workspace.require_roles(
+        membership = self.workspace.require_roles(
             organization_id,
             user,
             {"owner", "admin", "reviewer"},
@@ -265,7 +265,6 @@ class CollaborationServiceMixin:
         if request.status != "pending":
             raise HTTPException(status_code=409, detail="This approval request has already been decided.")
         if request.assigned_to_user_id and request.assigned_to_user_id != user.id:
-            membership = self.workspace.membership(organization_id, user)
             if normalized_role(membership.role) not in {"owner", "admin"}:
                 raise HTTPException(status_code=403, detail="This approval is assigned to another reviewer.")
         status_value = payload["status"]
@@ -277,11 +276,17 @@ class CollaborationServiceMixin:
                 raise HTTPException(status_code=422, detail="Record a result for every approval condition.")
             if status_value == "approved" and not all(results.get(condition) for condition in conditions):
                 raise HTTPException(status_code=422, detail="Use conditional approval or changes requested while conditions remain unmet.")
-        request.status = status_value
-        request.condition_results_json = json_dump(results)
-        request.resolution_note = payload["resolution_note"].strip()
-        request.resolved_by_user_id = user.id
-        request.resolved_at = utcnow()
+        changed = self.session.execute(update(ApprovalRequest).where(
+            ApprovalRequest.id == approval_id,
+            ApprovalRequest.organization_id == organization_id,
+            ApprovalRequest.contract_id == contract_id,
+            ApprovalRequest.status == "pending",
+        ).values(
+            status=status_value, condition_results_json=json_dump(results),
+            resolution_note=payload["resolution_note"].strip(), resolved_by_user_id=user.id, resolved_at=utcnow(),
+        ))
+        if changed.rowcount != 1:
+            raise HTTPException(409, "This approval request has already been decided.")
         self._notify(
             organization_id,
             request.requested_by_user_id,

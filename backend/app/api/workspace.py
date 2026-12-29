@@ -53,7 +53,6 @@ def delete_account(
 
 @router.post(
     "/organizations",
-    response_model=OrganizationResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["organizations"],
 )
@@ -79,7 +78,6 @@ def list_organizations(
 
 @router.get(
     "/organizations/{organization_id}/settings",
-    response_model=OrganizationSettingsResponse,
     tags=["organizations"],
 )
 def get_organization_settings(
@@ -93,7 +91,6 @@ def get_organization_settings(
 
 @router.patch(
     "/organizations/{organization_id}/settings",
-    response_model=OrganizationSettingsResponse,
     tags=["organizations"],
 )
 def update_organization_settings(
@@ -125,7 +122,6 @@ def update_notification_preferences(organization_id: str, payload: NotificationP
 
 @router.get(
     "/organizations/{organization_id}/members",
-    response_model=list[MembershipResponse],
     tags=["team"],
 )
 def list_members(
@@ -138,7 +134,6 @@ def list_members(
 
 @router.patch(
     "/organizations/{organization_id}/members/{membership_id}",
-    response_model=MembershipResponse,
     tags=["team"],
 )
 def update_member_role(
@@ -175,7 +170,6 @@ def remove_member(
 
 @router.get(
     "/organizations/{organization_id}/invitations",
-    response_model=list[InvitationResponse],
     tags=["team"],
 )
 def list_invitations(
@@ -188,7 +182,6 @@ def list_invitations(
 
 @router.post(
     "/organizations/{organization_id}/invitations",
-    response_model=InvitationCreatedResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["team"],
 )
@@ -219,7 +212,6 @@ def revoke_invitation(
 
 @router.get(
     "/invitations/{token}",
-    response_model=InvitationPreviewResponse,
     tags=["team"],
 )
 def preview_invitation(
@@ -231,7 +223,6 @@ def preview_invitation(
 
 @router.post(
     "/invitations/{token}/accept",
-    response_model=InvitationAcceptResponse,
     tags=["team"],
 )
 def accept_invitation(

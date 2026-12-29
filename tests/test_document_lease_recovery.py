@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 
 from backend.app.application import create_app
 from backend.app.config import Settings
-from backend.app.models import Contract, DocumentAsset, IntegrationImport, Notification, PlatformAuditEvent, ProcessingJob, User, utcnow
+from backend.app.models import Contract, DocumentAsset, IntegrationImport, Notification, PlatformAuditEvent, ProcessingJob, utcnow
 from backend.app.worker import recover_exhausted_document_jobs, process_job, run_worker
 from tests.postgres_support import DisposablePostgres, postgres_enabled
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 from uuid import uuid4
 import hashlib
@@ -29,7 +28,7 @@ from ..schemas import (
     NegotiationItemResponse,
     NegotiationSummaryResponse,
 )
-from .common import json_dump, json_load, safe_filename
+from .common import json_dump, json_load, validate_upload
 from ..source_retention import require_source_available, source_expired
 
 
@@ -69,14 +68,7 @@ class NegotiationServiceMixin:
         contract = self.session.scalar(select(Contract).where(Contract.id == contract.id)
             .with_for_update().execution_options(populate_existing=True))
         require_source_available(contract)
-        filename = safe_filename(original_name)
-        suffix = Path(filename).suffix.lower()
-        if suffix not in self.settings.allowed_extension_set:
-            raise HTTPException(status_code=415, detail="Supported file types are PDF, DOCX, and TXT.")
-        if not data:
-            raise HTTPException(status_code=400, detail="The uploaded document is empty.")
-        if len(data) > self.settings.max_upload_bytes:
-            raise HTTPException(status_code=413, detail="The uploaded document exceeds the 25 MB limit.")
+        filename, suffix = validate_upload(self.settings, original_name, data)
         scan_upload(self.settings, filename, data)
 
         previous = self.session.scalar(
@@ -94,7 +86,7 @@ class NegotiationServiceMixin:
         sha256 = hashlib.sha256(data).hexdigest()
         new_text = self._extract_uploaded_text(filename, data)
         old_text = self._version_text(previous) if previous else ""
-        comparison = self._compare_version_texts(old_text, new_text, previous.id if previous else None)
+        comparison = self.review_workflow.compare_version(old_text, new_text, previous.id if previous else None)
         asset_status = "available" if contract.retain_document else "deleted"
         asset = DocumentAsset(
             id=asset_id,
@@ -169,9 +161,6 @@ class NegotiationServiceMixin:
                 return ""
             return self._extract_uploaded_text(version.document_asset.original_name, data)
         return ""
-
-    def _compare_version_texts(self, old_text: str, new_text: str, previous_id: str | None) -> dict[str, Any]:
-        return self.review_workflow.compare_version(old_text, new_text, previous_id)
 
     @staticmethod
     def contract_version_response(version: ContractVersion) -> ContractVersionResponse:
@@ -412,7 +401,6 @@ class NegotiationServiceMixin:
         )
 
     def negotiation_summary(self, organization_id: str, contract_id: str, user: User) -> NegotiationSummaryResponse:
-        self.contracts.get_contract(organization_id, contract_id, user)
         versions = self.list_contract_versions(organization_id, contract_id, user)
         items = self.list_negotiation_items(organization_id, contract_id, user)
         responses = self.list_counterparty_responses(organization_id, contract_id, user)
@@ -462,7 +450,7 @@ class NegotiationServiceMixin:
         risks = sorted(
             [item for item in analysis.get("risk_assessment", []) if isinstance(item, dict)],
             key=lambda item: {"high": 0, "medium": 1, "low": 2}.get(str(item.get("risk_level", "")).casefold(), 3),
-        )[:3]
+        )
         reasons: list[str] = []
         if contract.status != "ready":
             reasons.append("The automated review is not ready.")
@@ -484,7 +472,7 @@ class NegotiationServiceMixin:
             readiness_reasons=reasons,
             executive_summary=str(analysis.get("executive_summary") or ""),
             overall_attention=str(analysis.get("overall_attention") or ""),
-            top_risks=risks,
+            top_risks=risks[:3],
             versions=[self.contract_version_response(item) for item in versions],
             negotiation=negotiation,
             approvals=[{

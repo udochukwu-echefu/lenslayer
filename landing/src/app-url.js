@@ -6,7 +6,7 @@ export function resolveAppUrl(configuredUrl, production = true) {
 
   try {
     const url = new URL(configuredUrl.trim())
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || /[?#]/.test(url.href)) {
       return CANONICAL_APP_URL
     }
     return url.href.replace(/\/+$/, "")

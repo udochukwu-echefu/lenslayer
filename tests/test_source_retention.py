@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
 from backend.app.api import contracts as contracts_api, review as review_api

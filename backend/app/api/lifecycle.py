@@ -11,7 +11,6 @@ router = APIRouter()
 
 @router.get(
     "/organizations/{organization_id}/lifecycle",
-    response_model=list[LifecycleItemResponse],
     tags=["lifecycle"],
 )
 def list_lifecycle_items(
@@ -34,7 +33,6 @@ def list_lifecycle_items(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/lifecycle",
-    response_model=LifecycleItemResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["lifecycle"],
 )
@@ -56,7 +54,6 @@ def create_lifecycle_item(
 
 @router.patch(
     "/organizations/{organization_id}/lifecycle/{item_id}",
-    response_model=LifecycleItemResponse,
     tags=["lifecycle"],
 )
 def update_lifecycle_item(

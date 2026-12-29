@@ -10,6 +10,13 @@ export interface PollOptions extends RequestOptions {
   onUpdate?: (run: AgentRun) => void | Promise<void>;
 }
 
+export function validInstant(value: unknown): boolean {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.test(value) || !Number.isFinite(Date.parse(value))) return false;
+  const calendar = new Date(`${value.slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(calendar.valueOf()) || calendar.toISOString().slice(0, 10) !== value.slice(0, 10)) return false;
+  return true;
+}
+
 export function isTerminalRun(status: AgentRun["status"]): boolean {
   return status === "succeeded" || status === "failed" || status === "cancelled";
 }
@@ -18,8 +25,8 @@ export async function pollRun(runId: string, getRun: (options: RequestOptions) =
   const timeoutMs = boundedInteger(options.timeoutMs ?? 300000, "timeoutMs", 1, 86400000);
   const interval = boundedInteger(options.intervalMs ?? 2000, "intervalMs", 1, 60000);
   const stopAt = Date.now() + timeoutMs;
+  if (options.deadlineAt !== undefined && !validInstant(options.deadlineAt)) throw new Error("deadlineAt must be an ISO date-time with a timezone.");
   let deadline = options.deadlineAt === undefined ? Infinity : Date.parse(options.deadlineAt);
-  if (Number.isNaN(deadline) || (options.deadlineAt !== undefined && !/(?:Z|[+-]\d{2}:\d{2})$/i.test(options.deadlineAt))) throw new Error("deadlineAt must be an ISO date-time with a timezone.");
   for (;;) {
     options.signal?.throwIfAborted();
     const remaining = Math.min(stopAt, deadline) - Date.now();

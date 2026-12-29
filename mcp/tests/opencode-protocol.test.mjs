@@ -94,7 +94,7 @@ async function fixture(Client, Transport, protocol) {
   }
 }
 
-for (const [version, Client, Transport] of [["2.0.0 (OpenCode 2.0.18)", HostClient, HostTransport], ["2.3.1", CurrentClient, CurrentTransport]]) {
+for (const [version, Client, Transport] of [["2.0.0 (OpenCode 2.0.18)", HostClient, HostTransport], ["current", CurrentClient, CurrentTransport]]) {
   test(`real stdio: MCP client ${version}, legacy/auto/pinned catalog and call parity`, { timeout: 20000 }, async () => {
     const legacy = await fixture(Client, Transport, "legacy");
     assert.deepEqual(await fixture(Client, Transport, "auto"), legacy);

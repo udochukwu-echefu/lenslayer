@@ -1,21 +1,7 @@
 import type { LifecycleItem, LifecycleKind, Recurrence } from "../types";
-import { request, jsonRequest, download, API_PREFIX } from "./client";
+import { jsonRequest, download, API_PREFIX } from "./client";
 
 export const lifecycleApi = {
-  lifecycle: (
-    organizationId: string,
-    filters?: {
-      contractId?: string;
-      status?: string;
-    },
-  ) => {
-    const params = new URLSearchParams();
-    if (filters?.contractId) params.set("contract_id", filters.contractId);
-    if (filters?.status) params.set("lifecycle_status", filters.status);
-    return request<LifecycleItem[]>(
-      `/organizations/${organizationId}/lifecycle${params.size ? `?${params}` : ""}`,
-    );
-  },
   createLifecycle: (
     organizationId: string,
     contractId: string,

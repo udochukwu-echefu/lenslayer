@@ -12,6 +12,8 @@ from pathlib import Path
 import statistics
 import subprocess
 
+from performance_reports import style_reports
+
 
 def stats(values):
     return {"median": statistics.median(values), "min": min(values), "max": max(values)}
@@ -68,8 +70,9 @@ def main():
         traces = json.loads((evidence / f"startup/{phase}/fixture-traces.json").read_text())["traces"]
         summary["private_mobile"][phase] = {name: stats([next(m["time"] for m in r["timings"]["usefulContent"] if m["name"] == name) for r in traces]) for name in ["fixture-shell", "fixture-useful-tasks"]}
     before, after = evidence / "startup/mobile-pair-before", evidence / "startup/mobile-pair-after"
-    for path in sorted(before.glob("*.styles.json")):
-        left, right = path.read_bytes(), (after / path.name).read_bytes()
+    originals, updated = style_reports(before), style_reports(after)
+    for path in sorted(originals.values()):
+        left, right = path.read_bytes(), updated[path.name].read_bytes()
         summary["visuals"].append({"file": path.name, "identical": left == right, "before_sha256": hashlib.sha256(left).hexdigest(), "after_sha256": hashlib.sha256(right).hexdigest()})
         if left != right:
             raise ValueError("Visual style/geometry regression: " + path.name)

@@ -30,6 +30,18 @@ def safe_filename(value: str) -> str:
     return cleaned or "contract"
 
 
+def validate_upload(settings, original_name: str, data: bytes) -> tuple[str, str]:
+    filename = safe_filename(original_name)
+    suffix = Path(filename).suffix.lower()
+    if suffix not in settings.allowed_extension_set:
+        raise HTTPException(status_code=415, detail="Supported file types are PDF, DOCX, and TXT.")
+    if not data:
+        raise HTTPException(status_code=400, detail="The uploaded document is empty.")
+    if len(data) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail="The uploaded document exceeds the configured size limit.")
+    return filename, suffix
+
+
 VALID_ROLES = {"owner", "admin", "reviewer", "viewer"}
 
 

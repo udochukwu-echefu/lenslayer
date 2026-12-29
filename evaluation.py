@@ -39,20 +39,25 @@ def evaluate_case(case: dict[str, Any]) -> dict[str, Any]:
     report = case.get("analysis", {})
     source = _normalise(case.get("source_text", ""))
     findings = _material_findings(report)
-    cited = [item for item in findings if item.get("citation") and item.get("quote")]
-    supported = [item for item in cited if _normalise(str(item.get("quote"))) in source]
-    expected_phrases = [str(item).lower() for item in case.get("expected_risk_phrases", [])]
+    quotes = [
+        (item["quote"], _normalise(str(item["quote"])))
+        for item in findings if str(item.get("citation") or "").strip() and item.get("quote")
+    ]
+    unsupported = [raw for raw, quote in quotes if not quote or quote not in source]
+    expected_phrases = [_normalise(str(item)) for item in case.get("expected_risk_phrases", [])]
+    if not all(expected_phrases):
+        raise ValueError("Expected risk phrases must contain text.")
     risk_text = _normalise(" ".join(str(value) for item in report.get("risk_assessment", []) for value in item.values()))
     expected_hits = [phrase for phrase in expected_phrases if phrase in risk_text]
     expected_attention = case.get("expected_overall_attention")
     return {
         "case_id": case.get("id") or "case",
         "schema_completeness": len(REQUIRED_REPORT_FIELDS.intersection(report)) / len(REQUIRED_REPORT_FIELDS),
-        "citation_coverage": len(cited) / len(findings) if findings else 1.0,
-        "quote_support": len(supported) / len(cited) if cited else 1.0,
+        "citation_coverage": sum(bool(quote) for _, quote in quotes) / len(findings) if findings else 1.0,
+        "quote_support": (len(quotes) - len(unsupported)) / len(quotes) if quotes else 1.0,
         "expected_risk_recall": len(expected_hits) / len(expected_phrases) if expected_phrases else 1.0,
         "attention_match": expected_attention is None or report.get("overall_attention") == expected_attention,
-        "unsupported_quotes": [item.get("quote") for item in cited if item not in supported],
+        "unsupported_quotes": unsupported,
         "missed_expectations": [item for item in expected_phrases if item not in expected_hits],
     }
 

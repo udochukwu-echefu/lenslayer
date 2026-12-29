@@ -130,7 +130,7 @@ class TasksServiceMixin:
                 if field == "due_at" and value is not None:
                     value = aware(value)
                 setattr(task, field, value)
-        if "status" in changes and changes["status"] is not None:
+        if "status" in changes and changes["status"] is not None and changes["status"] != task.status:
             task.status = changes["status"]
             task.completed_at = utcnow() if task.status == "done" else None
         self._audit(

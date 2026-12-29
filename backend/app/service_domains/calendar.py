@@ -31,19 +31,17 @@ class CalendarOAuthCallback(StrictInput):
 class CalendarServiceMixin:
     def calendar_provider(self, organization_id, user):
         self.workspace.membership(organization_id, user)
-        configured = self.session.scalar(select(CalendarCredential.connection_id).join(IntegrationConnection).where(
+        query = select(CalendarCredential.connection_id).join(IntegrationConnection).where(
             CalendarCredential.organization_id == organization_id, CalendarCredential.revoked_at.is_(None),
             CalendarCredential.encrypted_json != "", IntegrationConnection.organization_id == organization_id,
-            IntegrationConnection.status == "active").limit(1))
+            IntegrationConnection.status == "active")
         try:
             require_connector_config(self.settings)
             require_calendar_pilot_user(self.settings, user.id)
             if self.settings.google_calendar_pilot_enabled:
-                configured = self.session.scalar(select(CalendarCredential.connection_id).join(IntegrationConnection).where(
-                    CalendarCredential.organization_id == organization_id, CalendarCredential.revoked_at.is_(None),
-                    CalendarCredential.encrypted_json != "", IntegrationConnection.organization_id == organization_id,
-                    IntegrationConnection.status == "active", IntegrationConnection.created_by_user_id.in_(
-                        self.settings.google_calendar_pilot_user_id_set)).limit(1))
+                query = query.where(IntegrationConnection.created_by_user_id.in_(
+                    self.settings.google_calendar_pilot_user_id_set))
+            configured = self.session.scalar(query.limit(1))
         except HTTPException:
             configured = False
         return IntegrationProviderResponse(provider="google_calendar", display_name="Google Calendar", category="calendar",

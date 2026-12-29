@@ -47,8 +47,6 @@ class CalendarAcceptanceInspector:
             if not isinstance(data, dict):
                 raise ValueError()
             return data
-        except (ConnectorError, ValueError, TypeError):
-            raise ValueError("Independent Calendar inspection failed; live acceptance is incomplete.") from None
         except Exception:
             # HTTP error text must not expose tokens or Google payloads.
             raise ValueError("Independent Calendar inspection failed; live acceptance is incomplete.") from None

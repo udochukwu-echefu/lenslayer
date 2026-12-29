@@ -63,6 +63,8 @@ def build_redline(source: bytes, findings: list[dict[str, Any]]) -> tuple[bytes,
             continue
         for paragraph in document.paragraphs:
             current = " ".join(paragraph.text.split())
+            if not current or paragraph._p.find(qn("w:ins")) is not None:
+                continue
             if needle.casefold() in current.casefold() or current.casefold() in needle.casefold():
                 original = paragraph.text
                 replacement = str(finding["suggested_language"]).strip()

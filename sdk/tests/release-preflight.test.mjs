@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { digest, inspectTarball, packageFiles, packageName, repository } from "../scripts/artifact.mjs";
 import { checkLiveHandoff } from "../scripts/github-read.mjs";
-import { bootstrapPreflight, checkCheckout, ownerCommand, reviewPreflight, shellQuote } from "../scripts/release-preflight.mjs";
+import { bootstrapPreflight, checkCheckout, reviewPreflight, shellQuote } from "../scripts/release-preflight.mjs";
 
 // Synthetic archive/REST metadata, not built SDK bytes, a signature or external acceptance.
 async function fixture(run) {
@@ -178,7 +178,6 @@ test("checkout guard refuses missing HEAD, wrong source, dirty tracked and untra
 
 test("CLI rejects incomplete inputs without any GitHub/signing/publication access", () => {
   assert.throws(() => execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/release-preflight.mjs", import.meta.url))], { stdio: "pipe", env: {} }), /Usage:/);
-  assert.ok(ownerCommand("/review", "/handoff", { sourceSha: "a".repeat(40) }).endsWith("\n)"));
 });
 
 test("actual review CLI binds all six positional inputs using sanitized GET/git stubs, with no credentials or network", () => fixture(async (f) => {

@@ -195,8 +195,11 @@ test("owner gh boundary is fixed canonical GET only, no shell, auth values or al
     return '{"name":"SDK_NPM_PUBLISH_ENABLED","value":"true"}';
   });
   assert.equal(value.value, "true");
-  for (const resource of ["../other", "https://evil.example/", "actions/runs/1;echo bad", "actions/secrets", "git/ref/heads/main?token=x"])
-    assert.throws(() => githubGet(resource, () => { throw Error("Must not execute"); }));
+  let calls = 0;
+  for (const resource of ["../other", "https://evil.example/", "actions/runs/1;echo bad", "actions/secrets", "git/ref/heads/main?token=x"]) {
+    assert.throws(() => githubGet(resource, () => { calls++; return "{}"; }));
+  }
+  assert.equal(calls, 0);
 });
 
 test("owner metadata path runs an actual sanitized gh CLI subprocess stub with no auth store or network", () => fixture(async (f) => {

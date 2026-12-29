@@ -31,15 +31,13 @@ function App() {
       stage: [{ opacity: 0, transform: "translate3d(0,34px,0) scale(.985)", clipPath: "inset(7% 0 0 0 round 18px)" }, { opacity: 1, transform: "none", clipPath: "inset(0 0 0 0 round 0)" }],
       "copy-left": [{ opacity: 0, transform: "translate3d(-24px,0,0)" }, { opacity: 1, transform: "none" }],
       "visual-right": [{ opacity: 0, transform: "translate3d(32px,0,0) scale(.985)" }, { opacity: 1, transform: "none" }],
-      line: [{ opacity: 0, transform: "translate3d(0,12px,0)", clipPath: "inset(0 100% 0 0)" }, { opacity: 1, transform: "none", clipPath: "inset(0 0 0 0)" }],
       closing: [{ opacity: 0, transform: "translate3d(0,20px,0)" }, { opacity: 1, transform: "none" }],
     }
-    const durations = { stage: 920, "copy-left": 720, "visual-right": 820, line: 760, closing: 760 }
+    const durations = { stage: 920, "copy-left": 720, "visual-right": 820, closing: 760 }
     const observer = new IntersectionObserver((entries) => entries.forEach(({ isIntersecting, target }) => {
       if (!isIntersecting) return
       const motion = target.dataset.motion
-      const delay = Number(target.dataset.motionDelay || 0)
-      target.animate(recipes[motion] || recipes.closing, { duration: durations[motion] || 720, delay, easing: ease, fill: "both" })
+      target.animate(recipes[motion] || recipes.closing, { duration: durations[motion] || 720, easing: ease, fill: "both" })
       observer.unobserve(target)
     }), { threshold: 0.14, rootMargin: "0px 0px -7%" })
     document.querySelectorAll("[data-motion]").forEach((element) => observer.observe(element))

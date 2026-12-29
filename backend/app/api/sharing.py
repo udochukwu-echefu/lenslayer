@@ -16,7 +16,6 @@ router = APIRouter()
 
 @router.get(
     "/shared/{token}",
-    response_model=SharedContractResponse,
     tags=["sharing"],
 )
 def get_shared_contract(
@@ -40,7 +39,6 @@ def get_shared_contract(
 
 @router.get(
     "/organizations/{organization_id}/contracts/{contract_id}/shares",
-    response_model=list[ExternalShareResponse],
     tags=["sharing"],
 )
 def list_external_shares(
@@ -57,7 +55,6 @@ def list_external_shares(
 
 @router.post(
     "/organizations/{organization_id}/contracts/{contract_id}/shares",
-    response_model=ExternalShareCreatedResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["sharing"],
 )

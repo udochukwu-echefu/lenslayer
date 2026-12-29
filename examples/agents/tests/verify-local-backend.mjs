@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 // Fresh fixture connections avoid reusing that stale socket for a human mutation.
 const headers = { "X-LensLayer-User": "local-user", "X-LensLayer-Email": "owner@example.test", "X-LensLayer-Name": "Local test owner", Connection: "close" };
 async function human(path, method = "GET", body) {
-  const response = await fetch(`${baseUrl}/api/v1${path}`, { method, headers: { ...headers, ...(body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: body instanceof FormData ? body : JSON.stringify(body) } : {}) }).catch(() => { throw new Error(`Human ${method} ${path} could not reach the disposable API.`); });
+  const response = await fetch(`${baseUrl}/api/v1${path}`, { method, redirect: "error", headers: { ...headers, ...(body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: body instanceof FormData ? body : JSON.stringify(body) } : {}) }).catch(() => { throw new Error(`Human ${method} ${path} could not reach the disposable API.`); });
   assert.ok(response.ok, `Human ${method} ${path} failed (${response.status})`);
   return response.json();
 }
@@ -68,9 +68,11 @@ assert.equal((await api.createRun(runInput)).id, run.id);
 assert.equal((await api.proposeAction(run.id, actionInput)).id, action.id);
 worker();
 assert.equal((await human(`${workspace}/tasks`)).length, 1);
-const sequences = [];
-for await (const event of api.iterateEvents(run.id, { limit: 2 })) sequences.push(event.sequence);
-assert.deepEqual(sequences, Array.from({ length: sequences.length }, (_, index) => index + 1));
+const events = [];
+for await (const event of api.iterateEvents(run.id, { limit: 2 })) events.push(event);
+assert.ok(events.length > 2);
+assert.equal(events.at(-1).type, "run.succeeded");
+assert.deepEqual(events.map((event) => event.sequence), events.map((_, i) => i + 1));
 await human(`${workspace}/agents/${created.agent.id}/revoke`, "POST");
 await assert.rejects(api.getRun(run.id), (error) => error instanceof LensLayerHttpError && error.status === 401);
 console.log("PASS: retained upload -> SDK run -> evidence -> human approval -> real worker -> verified task; idempotent replay, pagination, and revocation.");

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import Settings
-from .models import EmailDelivery, Membership
+from .models import EmailDelivery, Membership, Notification, User
 
 
 def absolute_action_url(settings: Settings, action_url: str) -> str:
@@ -80,3 +80,40 @@ class ResendEmailSender:
         if not isinstance(message_id, str) or not message_id:
             raise RuntimeError("Resend returned an invalid response.")
         return message_id
+
+
+def enqueue_notification(
+    session,
+    settings: Settings,
+    *,
+    organization_id: str,
+    user_id: str,
+    contract_id: str | None,
+    kind: str,
+    title: str,
+    message: str,
+    action_url: str,
+) -> None:
+    session.add(
+        Notification(
+            organization_id=organization_id,
+            user_id=user_id,
+            contract_id=contract_id,
+            kind=kind,
+            title=title,
+            message=message,
+            action_url=action_url,
+        )
+    )
+    user = session.get(User, user_id)
+    queue_email(
+        session,
+        settings,
+        organization_id=organization_id,
+        user_id=user_id,
+        recipient=user.email if user else "",
+        kind=kind,
+        subject=title,
+        message=message,
+        action_url=action_url,
+    )

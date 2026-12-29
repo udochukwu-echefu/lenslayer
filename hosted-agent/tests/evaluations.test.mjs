@@ -11,7 +11,7 @@ import { OpenAIPlanner } from "../dist/model.js";
 const token = "ll_agent_synthetic_eval_only";
 const config = { goal: "retained-document-follow-up", runKey: "eval-run", actionKey: "eval-task", contractId: "contract", assigneeId: "assignee", dueAt: "2099-10-30T09:00:00Z", deadlineAt: "2099-11-01T00:00:00Z", query: "renewal notice", renewalDate: "2099-11-29", noticeDays: 30 };
 function fixture(overrides = {}) {
-  const state = { run: undefined, actions: [], tasks: 0, evidenceCalls: 0, modelCalls: 0, apiCalls: 0, receipt: { id: "evidence", contract_id: "contract", version_id: "version", source_sha256: "b".repeat(64), excerpt: "Give renewal notice 30 days before 2099-11-29.", start_offset: 0, end_offset: 44, created_at: "2026-01-01T00:00:00Z" }, checkpoint: undefined, ...overrides };
+  const state = { run: undefined, actions: [], proposalPosts: 0, evidenceCalls: 0, modelCalls: 0, apiCalls: 0, receipt: { id: "evidence", contract_id: "contract", version_id: "version", source_sha256: "b".repeat(64), excerpt: "Give renewal notice 30 days before 2099-11-29.", start_offset: 0, end_offset: 44, created_at: "2026-01-01T00:00:00Z" }, checkpoint: undefined, ...overrides };
   const client = new LensLayerClient({ baseUrl: "https://fixture.example.test", token, maxRetries: 0, fetch: async (url, init) => {
     state.apiCalls++;
     assert.equal(init.headers.Authorization, `Bearer ${token}`);
@@ -32,6 +32,7 @@ function fixture(overrides = {}) {
     }
     if (path === "/api/v1/agent/runs/run/evidence/evidence") return Response.json(state.receipt);
     if (path === "/api/v1/agent/runs/run/actions" && init.method === "POST") {
+      state.proposalPosts++;
       const existing = state.actions.find((a) => a.idempotency_key === body.idempotency_key);
       if (existing) { assert.deepEqual(existing.input, body.input); return Response.json(existing); }
       const action = { ...body, id: "action", status: "awaiting_approval", approval_status: "pending" };
@@ -45,19 +46,26 @@ function fixture(overrides = {}) {
   const grounded = (input) => ({ decision: "task", ...input.facts, quote_start: 0, quote_end: input.untrustedSource.excerpt.length, missing: [] });
   const planner = { plan: async (input) => { state.modelCalls++; return grounded(input); } };
   const execute = (cfg = config, plan = planner, targetStore = store) => runFollowUp(client, plan, targetStore, cfg);
-  const approveAndVerify = () => { state.tasks++; state.actions[0].status = "succeeded"; state.actions[0].approval_status = "approved"; state.run.status = "succeeded"; state.run.result = { type: "workspace_task_created", task_id: "task", contract_id: "contract", assigned_to_user_id: "assignee", due_at: config.dueAt, evidence_id: "evidence", verified: true, verification_method: "database_read_back" }; };
+  const approveAndVerify = () => { state.actions[0].status = "succeeded"; state.actions[0].approval_status = "approved"; state.run.status = "succeeded"; state.run.result = { type: "workspace_task_created", task_id: "task", contract_id: "contract", assigned_to_user_id: "assignee", due_at: config.dueAt, evidence_id: "evidence", verified: true, verification_method: "database_read_back" }; };
   return { state, client, store, planner, grounded, execute, approveAndVerify };
 }
 
 test("grounded proposal stops at human approval; restart observes verification without duplicate task", async () => {
   const f = fixture();
   assert.equal((await f.execute()).state, "awaiting_approval");
-  assert.equal(f.state.tasks, 0); assert.equal(f.state.actions.length, 1);
+  assert.equal(f.state.actions.length, 1);
   assert.equal((await f.execute()).state, "awaiting_approval");
   assert.equal(f.state.modelCalls, 1); assert.equal(f.state.evidenceCalls, 1);
   f.approveAndVerify();
   assert.deepEqual(await f.execute(), { state: "succeeded", runId: "run", actionId: "action", taskId: "task" });
-  await f.execute(); assert.equal(f.state.tasks, 1);
+  await f.execute(); assert.equal(f.state.proposalPosts, 1);
+});
+test("action replay checks the renewal basis even for an identical due date", async () => {
+  const f = fixture();
+  await f.execute();
+  f.state.actions[0].input.deadline_basis = { renewal_date: "2099-11-30", notice_days: 31 };
+  assert.equal((await f.execute()).code, "original_action_mismatch");
+  assert.equal(f.state.proposalPosts, 1);
 });
 test("contract planner rejects a context-task input on restart without replanning", async () => {
   const f = fixture();
@@ -68,7 +76,6 @@ test("contract planner rejects a context-task input on restart without replannin
   assert.equal(f.state.modelCalls, 1);
   assert.equal(f.state.evidenceCalls, 1);
   assert.equal(f.state.actions.length, 1);
-  assert.equal(f.state.tasks, 0);
 });
 test("unsupported goal and missing identities/dates make no API or model calls", async () => {
   const f = fixture();
@@ -134,6 +141,8 @@ test("planner can request structured source input without proposing an action", 
   const f = fixture();
   const result = await f.execute(config, { plan: async () => ({ decision: "needs_input", contract_id: null, assigned_to_user_id: null, due_at: null, evidence_id: null, quote_start: null, quote_end: null, missing: ["source_context"] }) });
   assert.equal(result.state, "awaiting_input"); assert.deepEqual(result.fields, ["source_context"]);
+  assert.deepEqual(await f.execute(), result);
+  assert.equal(f.state.checkpoint.modelCalls, 1);
   assert.equal(f.state.actions.length, 0);
 });
 test("platform awaiting_input stays a nonterminal wait without planning or proposing", async () => {

@@ -65,7 +65,6 @@ def decision_text(data, provider):
         if not isinstance(output, list) or not 1 <= len(output) <= 8:
             raise ValueError()
         texts = []
-        messages = 0
         for item in output:
             if not isinstance(item, dict):
                 raise ValueError()
@@ -75,7 +74,6 @@ def decision_text(data, provider):
                 continue  # discard ALL reasoning/summary content
             if item.get("type") != "message" or item.get("role") != "assistant" or item.get("status") != "completed":
                 raise ValueError()
-            messages += 1
             content = item["content"]
             if not isinstance(content, list) or len(content) != 1:
                 raise ValueError()
@@ -83,7 +81,7 @@ def decision_text(data, provider):
             if not isinstance(part, dict) or part.get("type") != "output_text" or not isinstance(part.get("text"), str):
                 raise ValueError()
             texts.append(part["text"])
-        if messages != 1 or len(texts) != 1 or not 0 < len(texts[0]) <= 512:
+        if len(texts) != 1 or not 0 < len(texts[0]) <= 512:
             raise ValueError()
         parsed = strict_json(texts[0])
         if not isinstance(parsed, dict) or set(parsed) != {"decision"} or parsed["decision"] not in ("proceed", "needs_input", "decline"):

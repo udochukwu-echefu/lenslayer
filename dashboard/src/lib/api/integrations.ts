@@ -1,14 +1,11 @@
 import type {
   ApiKey,
   ApiKeyCreated,
-  Contract,
-  ContractCreated,
   IntakeAddress,
   IntegrationConnection,
   IntegrationImport,
   IntegrationProvider,
   IntegrationProviderDescriptor,
-  Job,
   WebhookCreated,
   WebhookDelivery,
   WebhookSubscription,
@@ -56,20 +53,6 @@ export const integrationsApi = {
     request<IntegrationImport[]>(
       `/organizations/${organizationId}/integrations/imports${provider ? `?provider=${provider}` : ""}`,
     ),
-  importProviderFile: (
-    organizationId: string,
-    provider: IntegrationProvider,
-    body: FormData,
-  ) =>
-    request<{
-      import_record: IntegrationImport;
-      contract: Contract;
-      asset: ContractCreated["asset"];
-      job: Job;
-    }>(`/organizations/${organizationId}/integrations/${provider}/imports`, {
-      method: "POST",
-      body,
-    }),
   apiKeys: (organizationId: string) =>
     request<ApiKey[]>(`/organizations/${organizationId}/api-keys`),
   createApiKey: (

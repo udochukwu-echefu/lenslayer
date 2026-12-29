@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 def delete_identity(settings: Settings, subject: str) -> bool:
     """Return True only when Auth0 confirms the identity is gone."""
     domain = settings.auth0_management_domain.strip().removeprefix("https://").rstrip("/")
-    if settings.auth_mode == "local" or not (
+    if settings.auth_mode.lower() == "local" or not (
         domain and settings.auth0_management_client_id and settings.auth0_management_client_secret
     ):
         return False

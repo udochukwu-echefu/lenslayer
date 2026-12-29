@@ -6,7 +6,7 @@ import hashlib
 import secrets
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import contains_eager
 
@@ -74,11 +74,11 @@ class WorkspaceServiceMixin:
             raise HTTPException(status_code=409, detail="That organization slug is already in use.")
         organization = Organization(name=name.strip(), slug=normalized_slug)
         self.session.add(organization)
-        self.session.flush()
-        self.session.add(Membership(organization_id=organization.id, user_id=user.id, role="owner"))
-        self.session.add(OrganizationSettings(organization_id=organization.id))
-        self._audit(organization.id, user.id, "organization.created", detail={"name": organization.name})
         try:
+            self.session.flush()
+            self.session.add(Membership(organization_id=organization.id, user_id=user.id, role="owner"))
+            self.session.add(OrganizationSettings(organization_id=organization.id))
+            self._audit(organization.id, user.id, "organization.created", detail={"name": organization.name})
             self.session.commit()
         except IntegrityError as exc:
             self.session.rollback()
@@ -173,7 +173,7 @@ class WorkspaceServiceMixin:
 
     def membership(self, organization_id: str, user: User) -> Membership:
         membership = self.session.scalar(
-            select(Membership).where(
+            select(Membership).execution_options(populate_existing=True).where(
                 Membership.organization_id == organization_id,
                 Membership.user_id == user.id,
             )
@@ -371,6 +371,15 @@ class WorkspaceServiceMixin:
             )
             self.session.commit()
 
+    def _lock_workspace(self, organization_id: str) -> None:
+        # Serialize membership changes before counting owners, even on SQLite
+        # where SELECT FOR UPDATE is ignored.
+        if self.session.get_bind().dialect.name == "sqlite":
+            self.session.execute(update(Organization).where(Organization.id == organization_id)
+                                 .values(updated_at=Organization.updated_at))
+        else:
+            self.session.scalar(select(Organization.id).where(Organization.id == organization_id).with_for_update())
+
     def update_member_role(
         self,
         organization_id: str,
@@ -378,6 +387,7 @@ class WorkspaceServiceMixin:
         role: str,
         user: User,
     ) -> Membership:
+        self._lock_workspace(organization_id)
         actor = self.require_roles(
             organization_id,
             user,
@@ -393,7 +403,6 @@ class WorkspaceServiceMixin:
             raise HTTPException(status_code=403, detail="Only an owner can manage owners or administrators.")
         if target_role == "owner" and role != "owner" and self._owner_count(organization_id) <= 1:
             raise HTTPException(status_code=409, detail="The organization must keep at least one owner.")
-        previous_role = target_role
         target.role = role
         self._audit(
             organization_id,
@@ -402,7 +411,7 @@ class WorkspaceServiceMixin:
             detail={
                 "membership_id": target.id,
                 "user_id": target.user_id,
-                "previous_role": previous_role,
+                "previous_role": target_role,
                 "role": role,
             },
         )
@@ -411,6 +420,7 @@ class WorkspaceServiceMixin:
         return target
 
     def remove_member(self, organization_id: str, membership_id: str, user: User) -> None:
+        self._lock_workspace(organization_id)
         actor = self.require_roles(
             organization_id,
             user,
@@ -435,7 +445,7 @@ class WorkspaceServiceMixin:
 
     def _organization_membership(self, organization_id: str, membership_id: str) -> Membership:
         membership = self.session.scalar(
-            select(Membership).where(
+            select(Membership).execution_options(populate_existing=True).where(
                 Membership.id == membership_id,
                 Membership.organization_id == organization_id,
             )

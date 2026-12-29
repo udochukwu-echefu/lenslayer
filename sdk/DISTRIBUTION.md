@@ -1,23 +1,19 @@
-# SDK distribution — prepared, not published
+# SDK distribution
 
-Only `@lenslayer/agent-sdk` is MIT licensed (2026 LensLayer). The repository,
-backend and private MCP adapter have **not** been relicensed. Version 0.1.0 is
-still unpublished. No release workflow, SDK registry crypto/provenance verification,
-OIDC exchange or host/provider acceptance has been exercised by this source audit.
+The [SDK README](README.md) describes the published npm package. Only
+`@lenslayer/agent-sdk` is MIT licensed (2026 LensLayer). The repository,
+backend and private MCP adapter retain their existing licensing.
 
-Owner-provided status (2026-10-15): the free **`@lenslayer` npm organization
-exists**, owner `udochukwuchibueze`, one member, zero packages; MFA is enabled.
-PR #5 is unmerged. `sdk-npm` is main-only with owner review and no admin bypass.
-This audit did not query those settings. **Canonical main/source/artifact review,
-real signing/bootstrap, trusted publisher configuration and registry acceptance
-remain external gates.** Leave `SDK_NPM_PUBLISH_ENABLED` unset until the owner
-expressly authorizes the applicable signing/publication window.
+For each new release, set `VERSION` to the exact stable version in the reviewed
+commit's `sdk/package.json`. Recheck current GitHub protection, npm ownership
+and publisher configuration. Keep `SDK_NPM_PUBLISH_ENABLED` unset until the
+owner expressly authorizes the applicable signing or publication window.
 
 For exact read-only coordinator checks and the hash-pinned owner command generator,
 see [release preflight](RELEASE-PREFLIGHT.md). The owner handoff verifier now also
 requires the live environment's `can_admins_bypass` to be explicitly **false**;
-missing, true or malformed values fail closed. These source changes require fresh
-main CI/artifact approval; earlier c926 CI is not evidence for the new delta.
+missing, true or malformed values fail closed. Each release requires fresh
+main CI and artifact approval for its exact commit.
 
 This guide supersedes older **SDK distribution** instructions that describe
 `UNLICENSED`. Existing release/roadmap records are left unchanged intentionally.
@@ -48,7 +44,7 @@ To check the *same* tarball after download (not a newly packed substitute):
 
 ```sh
 cd sdk
-node tests/package-check.mjs /absolute/path/to/review/lenslayer-agent-sdk-0.1.0.tgz
+node tests/package-check.mjs "/absolute/path/to/review/lenslayer-agent-sdk-${VERSION}.tgz"
 ```
 
 `SHA256SUMS` is the tarball's SHA-256; `review.json.integrity` and
@@ -86,7 +82,7 @@ These are external prerequisites, **not configured by this source change**:
 
 1. Reconfirm the owner-provided scope/member status, intended maintainers, public
    package and public canonical repository `udochukwu-echefu/lenslayer`. Enable
-   owner MFA before any bootstrap or publication. Review/merge PR #5 and review
+   owner MFA before any bootstrap or publication. Merge the reviewed release PR and verify
    the version, SDK-only MIT license, source and changelog. Runtime/MCP remain
    unlicensed; the MCP package remains private.
 2. Protect `main`, the two release workflow files and `sdk/scripts/` with appropriate
@@ -163,10 +159,12 @@ the final `active` GET and send an external request before disable/cancel takes
 effect. Public signing/log entries and published packages are not undone by
 cancellation; owner observation and real post-action checks remain mandatory.
 
-### First-package bootstrap — prepared for review, never automatically published
+### Historical first-package bootstrap
 
-This design changes **unpublished source before its first immutable artifact
-review**. `publishConfig` no longer defaults automatic provenance generation:
+This section records the initial package handoff process. For routine releases
+follow [Human review then explicit publication](#human-review-then-explicit-publication).
+
+`publishConfig` omits automatic provenance generation because
 npm treats it as conflicting with the official `--provenance-file` option. It is
 never set to false. Every controlled path instead explicitly requires provenance:
 normal OIDC uses `--provenance`, detached mode signs/verifies a real bundle, and
@@ -190,7 +188,7 @@ They require independent approval of this snapshot/cancellation contract:**
    and dispatches **the same `sdk-publish.yml` on main** with explicit operation:
 
    ```sh
-   gh workflow run sdk-publish.yml --repo udochukwu-echefu/lenslayer --ref main -f operation=detached-provenance -f version=0.1.0 -f review_run_id="$REVIEW_RUN_ID" -f sha256="$TARBALL_SHA256" -f 'confirmation=sign @lenslayer/agent-sdk@0.1.0'
+   gh workflow run sdk-publish.yml --repo udochukwu-echefu/lenslayer --ref main -f operation=detached-provenance -f version="$VERSION" -f review_run_id="$REVIEW_RUN_ID" -f sha256="$TARBALL_SHA256" -f "confirmation=sign @lenslayer/agent-sdk@${VERSION}"
    ```
 
    **Detached signing must be attempt 1 of a fresh workflow dispatch.** Never use
@@ -227,7 +225,7 @@ They require independent approval of this snapshot/cancellation contract:**
 
    ```sh
    npm --prefix sdk ci --ignore-scripts --no-audit --no-fund
-   node sdk/scripts/verify-handoff.mjs "/absolute/path/to/handoff" 0.1.0 "$TARBALL_SHA256" "$SIGNING_RUN_ID" "$SIGNING_RUN_ATTEMPT"
+   node sdk/scripts/verify-handoff.mjs "/absolute/path/to/handoff" "$VERSION" "$TARBALL_SHA256" "$SIGNING_RUN_ID" "$SIGNING_RUN_ATTEMPT"
    ```
 
    Verification requires real Sigstore cryptography, exact signer/subject/hash/
@@ -248,7 +246,7 @@ They require independent approval of this snapshot/cancellation contract:**
 
    ```sh
    npm login --auth-type=web --registry=https://registry.npmjs.org/
-   npm publish "/absolute/path/to/handoff/review/lenslayer-agent-sdk-0.1.0.tgz" --provenance-file="/absolute/path/to/handoff/provenance.sigstore.json" --ignore-scripts --access public --tag latest --registry=https://registry.npmjs.org/
+   npm publish "/absolute/path/to/handoff/review/lenslayer-agent-sdk-${VERSION}.tgz" --provenance-file="/absolute/path/to/handoff/provenance.sigstore.json" --ignore-scripts --access public --tag latest --registry=https://registry.npmjs.org/
    ```
 
    Owner completes login/publish MFA personally. The local managed session is a
@@ -294,18 +292,18 @@ fail closed until separately reviewed; fixtures are never trusted as releases.
 
 1. Merge the reviewed distribution source to protected `main`. Manually dispatch
    **SDK release artifact review** (`sdk-release-review.yml`) **on main**, supplying
-   the exact stable `sdk/package.json` version, such as `0.1.0`. It has only
+   the exact stable `sdk/package.json` version. It has only
    `contents: read`, installs from the lockfile without dependency lifecycle scripts,
    runs tests/pack/installed-consumer checks and uploads a seven-day review bundle.
 2. Download the successful run's `lenslayer-agent-sdk-<commit>-<attempt>` artifact.
    Inspect all 18 files, license, exported APIs and dependencies; independently
    verify SHA-256 and npm integrity. Record the **run ID, run attempt, commit SHA,
    version and tarball SHA-256** in your human approval evidence.
-3. The release owner creates protected tag **`sdk-v0.1.0`** on that exact commit.
+3. The release owner creates protected tag **`sdk-v<version>`** on that exact commit.
    Do not move a tag to work around a failure. No tags are created by the workflows.
 4. Manually dispatch **Publish reviewed SDK** (`sdk-publish.yml`) **on main at the
    same commit**, with default `operation=publish`, `version`, `review_run_id`, the independently verified
-   tarball `sha256`, and exact confirmation `publish @lenslayer/agent-sdk@0.1.0`.
+   tarball `sha256`, and exact confirmation `publish @lenslayer/agent-sdk@<version>`.
    If main advanced since review, the guard intentionally refuses: review again
    at the new main commit before creating its release tag.
 5. The non-OIDC verify job checks the successful review workflow identity/event,

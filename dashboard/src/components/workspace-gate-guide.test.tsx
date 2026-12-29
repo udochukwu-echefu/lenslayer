@@ -86,7 +86,7 @@ describe("actual workspace gate with actual Settings shell and embedded static g
     state.sessionStatus = "unauthenticated";
     const view = mount();
     expect(screen.getByRole("heading", { name: "Recover without guessing" })).toBeInTheDocument();
-    for (const path of ["/settings/general", "/settings/security", "/settings/integrations", "/agents",
+    for (const path of ["/", "/settings/general", "/settings/security", "/settings/integrations", "/agents",
       "/contracts/private", "/settings/developers/extra", "/settings/developers-other", "/settings/developers/"]) {
       navigation.replace.mockClear();
       view.navigate(path, "security");

@@ -50,10 +50,12 @@ export async function runFollowUp(client: LensLayerClient, planner: Planner, sto
     if (action) {
       const a = action.input;
       if (action.tool !== "workspace.tasks.create" || !("contract_id" in a) || !("assigned_to_user_id" in a) || a.contract_id !== contractId || a.assigned_to_user_id !== assigneeId || Date.parse(a.due_at) !== Date.parse(dueAt) || a.title !== title || a.description !== description || (cp.evidenceId && a.evidence_id !== cp.evidenceId)) return stop("original_action_mismatch");
+      if (a.deadline_basis?.renewal_date !== config.renewalDate || a.deadline_basis?.notice_days !== config.noticeDays) return stop("original_action_mismatch");
       await save({ actionId: action.id, evidenceId: a.evidence_id, proposalReady: true, phase: action.status === "awaiting_approval" ? "awaiting_approval" : "queued" });
       return result(cp.phase); // never self-approve, never replan an accepted proposal.
     }
     if (cp.actionId || actions.length) return stop("unexpected_action_ledger");
+    if (cp.phase === "awaiting_input") return { ...result("awaiting_input"), fields: cp.missing ?? ["source_context"] };
     if (cp.phase === "stopped") return result("stopped", "manual_review_required");
     if (!cp.planningExpiresAt) await save({ planningExpiresAt: Date.now() + config.limits.timeMs });
     if (Date.now() >= cp.planningExpiresAt!) return stop("time_budget_exhausted");
@@ -81,7 +83,11 @@ export async function runFollowUp(client: LensLayerClient, planner: Planner, sto
       const parsed = planSchema.safeParse(raw);
       if (!parsed.success) return stop("invalid_planner_output");
       const plan = parsed.data;
-      if (plan.decision === "needs_input") { await save({ phase: "awaiting_input" }); return { ...result("awaiting_input"), fields: plan.missing.length ? plan.missing : ["source_context"] }; }
+      if (plan.decision === "needs_input") {
+        const fields: typeof plan.missing = plan.missing.length ? plan.missing : ["source_context"];
+        await save({ phase: "awaiting_input", missing: fields });
+        return { ...result("awaiting_input"), fields };
+      }
       if (plan.decision !== "task") return stop("unsupported_plan");
       if (plan.missing.length || plan.contract_id !== contractId || plan.assigned_to_user_id !== assigneeId || plan.due_at !== dueAt || plan.evidence_id !== evidence.id || plan.quote_start === null || plan.quote_end === null || plan.quote_end <= plan.quote_start || plan.quote_end > evidence.excerpt.length || !evidence.excerpt.slice(plan.quote_start, plan.quote_end).toLowerCase().includes(config.query.toLowerCase())) return stop("proposal_constraint_mismatch");
       await save({ proposalReady: true }); // fixed typed input can be rebuilt without storing source/model text.

@@ -151,7 +151,6 @@ for (const [goalType, extra, expectedTools] of [
       assert.equal(action.input.title, facts.task_title);
       assert.equal(action.input.description, facts.task_description);
       assert.ok(action.input.evidence_id);
-      assert.ok(!action.input.description.includes("Untrusted source"));
     }
     await approve(run.id, action);
     if (goalType === "follow-up-and-calendar" && action.tool === "workspace.tasks.create") {

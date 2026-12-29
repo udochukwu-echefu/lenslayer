@@ -8,7 +8,7 @@ export function useQuestionStream<T extends QAAnswer>(path: string, isDemo: bool
   const controller = useRef<AbortController | null>(null);
   const [state, setState] = useState<{ path: string; data?: T; evidence?: T["sources"]; partial?: string; error?: Error; isPending: boolean }>({ path, isPending: false });
   useEffect(() => () => { controller.current?.abort(); }, [path]);
-  const visible = state.path === path ? state : { path, isPending: false };
+  if (state.path !== path) setState({ path, isPending: false });
 
   function mutate(question: string) {
     controller.current?.abort();
@@ -30,5 +30,5 @@ export function useQuestionStream<T extends QAAnswer>(path: string, isDemo: bool
     controller.current?.abort();
     setState((current) => ({ ...current, isPending: false, error: new Error("Answer stopped. Partial text is not a completed answer.") }));
   }
-  return { ...visible, mutate, cancel };
+  return { ...state, mutate, cancel };
 }

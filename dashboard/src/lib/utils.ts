@@ -1,8 +1,3 @@
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) { return twMerge(clsx(inputs)); }
-
 export function formatDate(value?: string | null, options?: Intl.DateTimeFormatOptions) {
   if (!value) return "—";
   const date = new Date(value);
@@ -29,11 +24,6 @@ export function dueAtEndOfDay(value?: string | null) {
   if (Number.isNaN(date.getTime())) return null;
   date.setHours(23, 59, 59, 999);
   return date.getTime();
-}
-
-export function isOverdue(value: string | null | undefined, now: number) {
-  const due = dueAtEndOfDay(value);
-  return due !== null && due < now;
 }
 
 export function titleCase(value: string) {

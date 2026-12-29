@@ -1,18 +1,16 @@
 """Real API/SQLite/immutable workers, synthetic trusted BFF proofs, fake HTTP only."""
 import json
 import unittest
-from datetime import timedelta
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from pydantic import ValidationError
 from sqlalchemy import select
 
 from backend.app.config import Settings
-from backend.app.connector_models import CalendarCredential, CalendarOAuthState, CalendarSessionProof
+from backend.app.connector_models import CalendarCredential, CalendarOAuthState
 from backend.app.hosted_agent_models import HostedAgentTask
 from backend.app.hosted_agent_service import model_available
-from backend.app.models import IntegrationConnection, utcnow
+from backend.app.models import utcnow
 from tests.calendar_test_session import proof
 from tests import test_hosted_agents as fixtures
 

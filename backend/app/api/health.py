@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from ..config import Settings
 from ..database import Database
@@ -32,7 +32,6 @@ def ready(request: Request) -> HealthResponse:
     object_store: ObjectStore = request.app.state.object_store
     try:
         with database.session_factory() as session:
-            session.execute(text("SELECT 1"))
             required = (AgentAction.dispatch_intent_json, AgentPrincipal.context_ids_json, AgentRun.context_ids_json,
                         ContextRecord.revision, ContextVersion.source_sha256, ContextEvidence.source_sha256,
                         WorkflowGraph.plan_sha256, WorkflowGraphNode.action_id, HostedAgentTask.model_selection_sha256,
